@@ -72,7 +72,7 @@ RouterForge/
         ├── backup_before/             # config.tar.gz, uci-export.txt, packages.txt, factory.bin, manifest.json
         ├── backup_after/              # config.tar.gz, uci-export.txt, packages.txt, factory.bin, manifest.json
         ├── report.txt / report.json   # Этапы со временем начала/конца (МСК), версии, проверки (без секретов)
-        └── secrets.txt                # Wi-Fi, root-пароль, VPN-ссылка — НЕ отдавать клиенту!
+        └── secrets.txt                # Wi-Fi, root-пароль, VPN-ссылка
 ```
 
 ---
@@ -180,7 +180,7 @@ RouterForge/
         ├── backup_before/             # config.tar.gz, uci-export.txt, packages.txt, factory.bin, manifest.json
         ├── backup_after/              # config.tar.gz, uci-export.txt, packages.txt, factory.bin, manifest.json
         ├── report.txt / report.json   # Stages with start/end times (MSK), versions, check results (no secrets)
-        └── secrets.txt                # Wi-Fi password, root password, VPN link — DO NOT give to the client!
+        └── secrets.txt                # Wi-Fi password, root password, VPN link
 ```
 
 ---
