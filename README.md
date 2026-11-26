@@ -112,7 +112,6 @@ RouterForge/
 
 <details>
   <summary>English user guide</summary>
-  # RouterForge User Guide (v1.0)
 
 ## Launch
 
