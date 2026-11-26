@@ -1,12 +1,12 @@
 # ForgeRouter
   A Python utility that can help you to make VPN on your router.
 
-# ATTENTION!!!
-  ForgeRouter 1.1 can only patch Xiaomi AX3000T
+  ![RouterForge Interface](https://cdn.discordapp.com/attachments/1553747651667689533/1575584735902564512/image.png?ex=6b09d121&is=6b087fa1&hm=742c669dac869609ad9112967a75d805db35875c176581e7d27b6069d58f90f7&)
+
   
 <details>
  <summary>Инструкция на русском</summary>
-  ## Запуск
+  Запуск
 
 1. Установите **Python 3.10+** с официального сайта [python.org](https://python.org) *(при установке обязательно отметьте **Add to PATH** и оставьте включённым компонент **tcl/tk**)*.
 2. Запустите файл `start.bat` двойным кликом. При первом запуске программа сама установит библиотеку `paramiko` *(потребуется доступ в интернет на ПК)*.
@@ -103,7 +103,7 @@ RouterForge/
 
 ---
 
-## Ограничения версии 1.0
+## Ограничения версии 1.1
 
 * **Поддерживаемые модели:** Только **Xiaomi AX3000T** на **OpenWrt 25.x** (`ubootmod` — сознательный отказ). Новые модели добавляются в `PROFILES` в файле `rf_core.py` после проверки на живом экземпляре.
 * **Доступ к заводской прошивке (XMiR):** выполняется вручную *(см. `ИНСТРУКЦИЯ.txt`, раздел 5)*; всё остальное, включая постоянную прошивку OpenWrt, программа делает сама.
@@ -211,7 +211,7 @@ RouterForge/
 
 ---
 
-## Version 1.0 Limitations
+## Version 1.1 Limitations
 
 * **Supported models:** Only **Xiaomi AX3000T** running **OpenWrt 25.x** (`ubootmod` is intentionally rejected). New models are added to `PROFILES` in `rf_core.py` after testing on physical hardware.
 * **Stock firmware access (XMiR):** Performed manually *(see `ИНСТРУКЦИЯ.txt`, Section 5)*; everything else, including flashing permanent OpenWrt firmware, is handled automatically by the program.
