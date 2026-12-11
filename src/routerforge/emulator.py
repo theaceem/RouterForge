@@ -131,6 +131,16 @@ sys.path.insert(0, os.environ["EMU_SRC"])
 from routerforge import emulator
 ROOT = os.environ["RF_ROOT"]; ST = os.path.join(ROOT, "emu", "state.json")
 st = json.load(open(ST))
+
+def save_state():
+    # Publish a complete state file atomically so concurrent readers never see an empty JSON file.
+    tmp = ST + "." + str(os.getpid()) + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, ST)
+
 a = sys.argv[1:]
 if a[:1] == ["-T"]:
     head = open(a[1], "rb").read(256).split(b"\n")[0].decode(errors="ignore")
@@ -148,12 +158,12 @@ if a[:1] == ["-r"]:
 if a[:1] == ["-n"]:
     head = open(a[1], "rb").read(256).split(b"\n")[0].decode().split(":")
     st["reboot_until"] = time.time() + 60            # "rebooting" while the tree is rewritten
-    json.dump(st, open(ST, "w"))
+    save_state()
     st["state"] = "openwrt"; st["release"] = head[2]; st["root_pw"] = ""
     st["boot_id"] = str(uuid.uuid4())
     emulator.write_tree(ROOT, st, fresh=True)
     st["reboot_until"] = time.time() + st.get("reboot_secs", 1.0)
-    json.dump(st, open(ST, "w"))
+    save_state()
     sys.exit(0)
 sys.exit(2)
 '''
