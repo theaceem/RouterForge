@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+*.egg-info/
+# Runtime data: NEVER commit - contains client secrets, VPN links and router backups
+RouterForge/
+clients/
+snapshots/
+secrets.*
+journal.csv
+firmware/

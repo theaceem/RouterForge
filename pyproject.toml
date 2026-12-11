@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "routerforge"
+version = "2.0.0a1"
+description = "Flash OpenWrt and set up a VPN (Forkop / Podkop) on a router in one go - with snapshots, rollback and maintenance mode."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["paramiko>=3.4"]
+
+[project.optional-dependencies]
+gui = ["PySide6>=6.6"]
+secure = ["cryptography>=42"]
+pdf = ["reportlab>=4"]
+dev = ["pytest>=8"]
+build = ["pyinstaller>=6"]
+
+[project.scripts]
+routerforge = "routerforge.cli:main"
+
+[project.gui-scripts]
+routerforge-gui = "routerforge.gui.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+routerforge = ["data/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
