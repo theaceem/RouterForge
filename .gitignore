@@ -5,7 +5,7 @@ build/
 dist/
 *.egg-info/
 # Runtime data: NEVER commit - contains client secrets, VPN links and router backups
-RouterForge/
+/RouterForge/
 clients/
 snapshots/
 secrets.*

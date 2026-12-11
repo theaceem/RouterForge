@@ -1,0 +1,7 @@
+{
+  "key": "ax3000t-ubootmod",
+  "title": "Xiaomi AX3000T (ubootmod)",
+  "boards": ["xiaomi,mi-router-ax3000t-ubootmod"],
+  "status": "unsupported",
+  "refuse_reason": "The ubootmod image uses a different flash layout and has not been verified for routers sold to clients."
+}

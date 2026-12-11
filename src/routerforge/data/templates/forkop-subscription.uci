@@ -1,0 +1,38 @@
+# status: draft
+#
+# Forkop 2.x, subscription mode. The CONNECTION part (settings / section / subscription_url) follows a real
+# configuration exported from a router (config_version 2.0.0). The EXCLUSION section ('rf_direct') is still a
+# guess: send `routerforge probe` output of a router that has an exclusion section, then this becomes "verified".
+#
+# Placeholders: @@SUBSCRIPTION@@ @@LAN_NET@@ @@MODEL@@ @@RELEASE@@ @@HWID@@
+#               @@DOMAINS_LINES@@ (one per line)  @@DOMAINS_SPACE@@  @@DOMAINS_LIST@@ (list item)
+# Named sections only. 'settings' is merged (only the options below are set); the others are recreated.
+
+config settings 'settings'
+	option dns_detour_section 'rf_main'
+
+config section 'rf_main'
+	option label 'RouterForge VPN'
+	option enabled '1'
+	option action 'connection'
+	list fully_routed_ips '@@LAN_NET@@'
+
+config subscription_url 'rf_sub'
+	option section 'rf_main'
+	option url '@@SUBSCRIPTION@@'
+	option tag 'sub1'
+	option server_filter_mode 'all'
+	option subscription_update_enabled '1'
+	option subscription_update_interval '1h'
+	option download_via_proxy_enabled '0'
+	list header 'User-Agent: sing-box/1.14.4'
+	list header 'X-Device-OS: OpenWrt Linux'
+	list header 'X-Device-Model: @@MODEL@@'
+	list header 'X-Ver-OS: @@RELEASE@@'
+	list header 'X-HWID: @@HWID@@'
+
+config section 'rf_direct'
+	option label 'Direct (bypass VPN)'
+	option enabled '1'
+	option action 'exclusion'
+	option destinations '@@DOMAINS_LINES@@'

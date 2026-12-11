@@ -1,0 +1,12 @@
+# status: draft
+#
+# DRAFT TEMPLATE for a single server link - see forkop-subscription.uci for how to verify it.
+
+config section 'main'
+	option action 'connection'
+	option proxy_string '@@LINK@@'
+	list fully_routed_ips '@@LAN_NET@@'
+
+config section 'rf_direct'
+	option action 'exclusion'
+	option destinations '@@DOMAINS_LINES@@'

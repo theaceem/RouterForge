@@ -1,0 +1,210 @@
+"""Maintenance mode: change a router that is already set up - with a snapshot before every change
+and automatic rollback if the VPN service does not come back."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+
+from . import exclusions, links
+from .backends import Backend, VpnSpec, detect_installed, get_backend
+from .backends.base import make_hwid
+from .devices import PRELUDE, read_info
+from .errors import AuthError, StageError, TransportError
+from .i18n import t
+from .scenario import validate_wifi
+from .settings import Settings
+from .snapshots import Snapshot, list_snapshots, restore_full, restore_package_config, router_id_from, take_snapshot
+from .util import parse_kv
+from .wifi import wifi_script
+
+
+class Session:
+    HOSTS = ("192.168.50.1", "192.168.1.1", "192.168.0.1")
+    apply_wait = 40       # seconds to wait for the VPN service after a change
+
+    def __init__(self, settings: Settings, factory, host: str = "", passwords=("",), log=print):
+        self.s, self.factory, self.log = settings, factory, log
+        self.host, self.passwords = host, list(passwords)
+        self.tr = None
+        self.info: dict = {}
+        self.backend: Backend | None = None
+
+    # ---- connection -----------------------------------------------
+    def open(self) -> "Session":
+        hosts = [self.host] if self.host else []
+        hosts += [h for h in (self.s.lan_ip, *self.HOSTS) if h not in hosts]
+        last = None
+        for h in hosts:
+            try:
+                self.tr = self.factory(h, self.passwords)
+                self.host = h
+                break
+            except AuthError:
+                raise StageError(t("err.auth", host=h), t("hint.auth"))
+            except TransportError as exc:
+                last = exc
+        else:
+            raise StageError(t("err.no_ssh"), f"{t('hint.no_ssh')} ({last})")
+        self.info = read_info(self.tr)
+        self.rid = router_id_from(self.info)
+        self.backend = detect_installed(self.info, self.s)
+        return self
+
+    def close(self):
+        if self.tr:
+            self.tr.close()
+
+    def __enter__(self):
+        return self.open()
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def need_backend(self) -> Backend:
+        if not self.backend:
+            raise StageError(t("m.no_backend"))
+        return self.backend
+
+    # ---- safe changes ---------------------------------------------
+    def snapshot(self, reason: str) -> Snapshot:
+        return take_snapshot(self.tr, self.s.root, self.rid, reason, self.log, info=self.info)
+
+    @contextmanager
+    def change(self, reason: str):
+        """Snapshot first; if anything inside fails, restore the VPN package config and restart it."""
+        b = self.need_backend()
+        snap = self.snapshot(reason)
+        try:
+            yield snap
+        except Exception:
+            if snap.has(b.package + ".uci"):
+                try:
+                    restore_package_config(self.tr, snap, b.package, self.log)
+                    self.tr.run(b.apply_script(wait=15), timeout=60)
+                    self.log("   ↺ " + t("rollback.done"))
+                except Exception as exc:
+                    self.log("   ⚠ " + t("rollback.failed") + f" ({exc})")
+            raise
+
+    def _apply_checked(self):
+        b = self.need_backend()
+        code, out = self.tr.run(b.apply_script(self.apply_wait), timeout=self.apply_wait + 60)
+        if parse_kv(out).get("SERVICE") != "1":
+            raise StageError(t("apply.fail"), t("hint.apply"))
+
+    # ---- operations -----------------------------------------------
+    def status(self) -> dict:
+        b = self.backend
+        d = {"board": self.info.get("BOARD"), "model": self.info.get("MODEL"), "openwrt": self.info.get("RELEASE"),
+             "backend": b.name if b else None, "host": self.host}
+        if b:
+            kv = parse_kv(self.tr.run(b.version_script() + PRELUDE + 'echo "SERVICE=$(pidof sing-box >/dev/null 2>&1 && echo 1 || echo 0)"\n', timeout=30)[1])
+            d.update(version=kv.get("PKG_VER", ""), service_running=kv.get("SERVICE") == "1")
+        return d
+
+    def set_vpn(self, source_text: str, picked_link: str = "", custom_exclusions: str = ""):
+        """Change the subscription / server. picked_link forces one server out of a subscription."""
+        b = self.need_backend()
+        src = links.resolve_source(source_text)
+        kind, link = ("link", picked_link or src.value) if (picked_link or src.kind == "link") else ("subscription", "")
+        domains = self.get_domains() or exclusions.build_list(self.s, custom_exclusions)
+        host = links.parse_link(link).host if link else src.host
+        if host and host not in domains and not host.replace(".", "").isdigit():
+            domains.append(host)
+        spec = VpnSpec(kind, link, src.value if kind == "subscription" else "", self.s.lan_net, domains, host,
+                       model=self.info.get("MODEL", ""), release=self.info.get("RELEASE", ""),
+                       hwid=make_hwid(self.info.get("MAC", ""), self.info.get("BOARD", "")))
+        script, expected = b.configure(spec)
+        with self.change("set-vpn"):
+            if "VPN_COMMITTED" not in self.tr.run(script, timeout=60)[1]:
+                raise StageError(t("vpn.write_fail"))
+            self._apply_checked()
+            bad = self._readback_bad(expected)
+            if bad:
+                raise StageError(t("verify.bad", items=", ".join(bad)))
+
+    def _readback_bad(self, expected: dict):
+        b = self.need_backend()
+        kv = parse_kv(self.tr.run(b.verify_script(expected), timeout=40)[1])
+        from .backends.base import cfg_label, want_hash
+        return [k for k, v in expected.items() if kv.get(cfg_label(k)) != want_hash(v)]
+
+    def get_domains(self) -> list:
+        b = self.need_backend()
+        return b.parse_domains(self.tr.run(b.get_domains_script(), timeout=30)[1])
+
+    def set_exclusions(self, domains: list):
+        b = self.need_backend()
+        with self.change("set-exclusions"):
+            if "DOMAINS_COMMITTED" not in self.tr.run(b.set_domains_script(domains), timeout=60)[1]:
+                raise StageError(t("vpn.write_fail"))
+            self._apply_checked()
+            if sorted(self.get_domains()) != sorted(domains):
+                raise StageError(t("verify.bad", items="exclusions"))
+
+    def set_wifi(self, ssid: str, password: str, country: str = ""):
+        validate_wifi(ssid, password)
+        self.snapshot("set-wifi")
+        out = self.tr.run(wifi_script(country or self.s.country, ssid, password), timeout=40)[1]
+        if "WIFI_COMMITTED" not in out:
+            raise StageError(t("wifi.write_fail"), out.strip()[-200:])
+        self.tr.run(PRELUDE + "wifi reload >/dev/null 2>&1\n", timeout=60)
+
+    def update_backend(self):
+        b = self.need_backend()
+        with self.change("update-backend"):
+            out = self.tr.run(b.install_script(self.s.install_ref), timeout=900, on_line=lambda ln: self.log("   · " + ln[:140]))[1]
+            if parse_kv(out).get("INSTALLED") != "1":
+                raise StageError(t("inst.failed", name=b.name))
+            self._apply_checked()
+
+    # ---- snapshots ------------------------------------------------
+    def snapshots(self) -> list:
+        return list_snapshots(self.s.root, self.rid)
+
+    def rollback(self, snap: Snapshot, full: bool = False):
+        """Config-only rollback restores the VPN package; full rollback restores everything (reboots)."""
+        b = self.backend
+        if snap.manifest.get("router_id") and snap.manifest["router_id"] != self.rid:
+            raise StageError(t("snap.other_router"))
+        self.snapshot("before-rollback")
+        if full:
+            restore_full(self.tr, snap, self.log)
+            return
+        if not b:
+            raise StageError(t("m.no_backend"))
+        restore_package_config(self.tr, snap, b.package, self.log)
+        self._apply_checked()
+
+    # ---- migration ------------------------------------------------
+    def migrate_podkop_to_forkop(self, source_text: str = "", picked_link: str = ""):
+        """Podkop -> Forkop. Podkop's server link and exclusions are carried over unless a new source is given."""
+        if not self.info.get("PODKOP") == "1":
+            raise StageError("Podkop is not installed on this router")
+        old = get_backend("podkop", self.s)
+        old_link = self.tr.run(PRELUDE + "uci -q get podkop.main.proxy_string\n")[1].strip()
+        old_domains = old.parse_domains(self.tr.run(old.get_domains_script())[1])
+        snap = self.snapshot("before-migration")
+        new = get_backend("forkop", self.s)
+        try:
+            self.tr.run(PRELUDE + "$R/etc/init.d/podkop stop >/dev/null 2>&1; $R/etc/init.d/podkop disable >/dev/null 2>&1\n")
+            out = self.tr.run(new.install_script(self.s.install_ref), timeout=900, on_line=lambda ln: self.log("   · " + ln[:140]))[1]
+            if parse_kv(out).get("INSTALLED") != "1":
+                raise StageError(t("inst.failed", name="forkop"))
+            src = links.resolve_source(source_text or old_link)
+            kind, link = ("link", picked_link or src.value) if (picked_link or src.kind == "link") else ("subscription", "")
+            spec = VpnSpec(kind, link, src.value if kind == "subscription" else "", self.s.lan_net, old_domains or exclusions.build_list(self.s))
+            script, expected = new.configure(spec)
+            if "VPN_COMMITTED" not in self.tr.run(script, timeout=60)[1]:
+                raise StageError(t("vpn.write_fail"))
+            self.backend = new
+            self._apply_checked()
+            if self._readback_bad(expected):
+                raise StageError(t("verify.bad", items="forkop config"))
+        except Exception:
+            self.tr.run(PRELUDE + "$R/etc/init.d/forkop stop >/dev/null 2>&1; $R/etc/init.d/forkop disable >/dev/null 2>&1\n")
+            if snap.has("podkop.uci"):
+                restore_package_config(self.tr, snap, "podkop", self.log)
+            self.tr.run(PRELUDE + "$R/etc/init.d/podkop enable >/dev/null 2>&1; $R/etc/init.d/podkop restart >/dev/null 2>&1\n")
+            self.backend = old
+            self.log("   ↺ Podkop restored")
+            raise

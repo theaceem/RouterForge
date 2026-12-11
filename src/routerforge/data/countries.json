@@ -1,0 +1,212 @@
+{
+ "RU": {
+  "name": "Russia",
+  "tz": "Europe/Moscow",
+  "lang": "ru",
+  "preset": "ru"
+ },
+ "BY": {
+  "name": "Belarus",
+  "tz": "Europe/Minsk",
+  "lang": "ru",
+  "preset": ""
+ },
+ "KZ": {
+  "name": "Kazakhstan",
+  "tz": "Asia/Almaty",
+  "lang": "ru",
+  "preset": ""
+ },
+ "UA": {
+  "name": "Ukraine",
+  "tz": "Europe/Kyiv",
+  "lang": "en",
+  "preset": ""
+ },
+ "UZ": {
+  "name": "Uzbekistan",
+  "tz": "Asia/Tashkent",
+  "lang": "ru",
+  "preset": ""
+ },
+ "KG": {
+  "name": "Kyrgyzstan",
+  "tz": "Asia/Bishkek",
+  "lang": "ru",
+  "preset": ""
+ },
+ "GE": {
+  "name": "Georgia",
+  "tz": "Asia/Tbilisi",
+  "lang": "en",
+  "preset": ""
+ },
+ "AM": {
+  "name": "Armenia",
+  "tz": "Asia/Yerevan",
+  "lang": "ru",
+  "preset": ""
+ },
+ "AZ": {
+  "name": "Azerbaijan",
+  "tz": "Asia/Baku",
+  "lang": "ru",
+  "preset": ""
+ },
+ "TR": {
+  "name": "Turkey",
+  "tz": "Europe/Istanbul",
+  "lang": "en",
+  "preset": ""
+ },
+ "AE": {
+  "name": "United Arab Emirates",
+  "tz": "Asia/Dubai",
+  "lang": "en",
+  "preset": ""
+ },
+ "IL": {
+  "name": "Israel",
+  "tz": "Asia/Jerusalem",
+  "lang": "ru",
+  "preset": ""
+ },
+ "DE": {
+  "name": "Germany",
+  "tz": "Europe/Berlin",
+  "lang": "en",
+  "preset": ""
+ },
+ "PL": {
+  "name": "Poland",
+  "tz": "Europe/Warsaw",
+  "lang": "en",
+  "preset": ""
+ },
+ "LV": {
+  "name": "Latvia",
+  "tz": "Europe/Riga",
+  "lang": "ru",
+  "preset": ""
+ },
+ "LT": {
+  "name": "Lithuania",
+  "tz": "Europe/Vilnius",
+  "lang": "ru",
+  "preset": ""
+ },
+ "EE": {
+  "name": "Estonia",
+  "tz": "Europe/Tallinn",
+  "lang": "ru",
+  "preset": ""
+ },
+ "FI": {
+  "name": "Finland",
+  "tz": "Europe/Helsinki",
+  "lang": "en",
+  "preset": ""
+ },
+ "CZ": {
+  "name": "Czechia",
+  "tz": "Europe/Prague",
+  "lang": "en",
+  "preset": ""
+ },
+ "RS": {
+  "name": "Serbia",
+  "tz": "Europe/Belgrade",
+  "lang": "ru",
+  "preset": ""
+ },
+ "BG": {
+  "name": "Bulgaria",
+  "tz": "Europe/Sofia",
+  "lang": "en",
+  "preset": ""
+ },
+ "GB": {
+  "name": "United Kingdom",
+  "tz": "Europe/London",
+  "lang": "en",
+  "preset": ""
+ },
+ "FR": {
+  "name": "France",
+  "tz": "Europe/Paris",
+  "lang": "en",
+  "preset": ""
+ },
+ "ES": {
+  "name": "Spain",
+  "tz": "Europe/Madrid",
+  "lang": "en",
+  "preset": ""
+ },
+ "IT": {
+  "name": "Italy",
+  "tz": "Europe/Rome",
+  "lang": "en",
+  "preset": ""
+ },
+ "US": {
+  "name": "United States",
+  "tz": "America/New_York",
+  "lang": "en",
+  "preset": ""
+ },
+ "CA": {
+  "name": "Canada",
+  "tz": "America/Toronto",
+  "lang": "en",
+  "preset": ""
+ },
+ "TH": {
+  "name": "Thailand",
+  "tz": "Asia/Bangkok",
+  "lang": "en",
+  "preset": ""
+ },
+ "CN": {
+  "name": "China",
+  "tz": "Asia/Shanghai",
+  "lang": "en",
+  "preset": ""
+ },
+ "JP": {
+  "name": "Japan",
+  "tz": "Asia/Tokyo",
+  "lang": "en",
+  "preset": ""
+ },
+ "KR": {
+  "name": "South Korea",
+  "tz": "Asia/Seoul",
+  "lang": "en",
+  "preset": ""
+ },
+ "SG": {
+  "name": "Singapore",
+  "tz": "Asia/Singapore",
+  "lang": "en",
+  "preset": ""
+ },
+ "IN": {
+  "name": "India",
+  "tz": "Asia/Kolkata",
+  "lang": "en",
+  "preset": ""
+ },
+ "AU": {
+  "name": "Australia",
+  "tz": "Australia/Sydney",
+  "lang": "en",
+  "preset": ""
+ },
+ "BR": {
+  "name": "Brazil",
+  "tz": "America/Sao_Paulo",
+  "lang": "en",
+  "preset": ""
+ }
+}

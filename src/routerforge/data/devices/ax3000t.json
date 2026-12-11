@@ -1,0 +1,24 @@
+{
+  "key": "ax3000t",
+  "title": "Xiaomi AX3000T",
+  "boards": ["xiaomi,mi-router-ax3000t"],
+  "status": "verified",
+  "note": "MT7981, two radios, AN8855 switch (port LEDs stay off - this is normal).",
+  "factory_partitions": ["Factory"],
+  "require_factory_backup_on_flash": true,
+  "stock": {
+    "detect": "xiaoqiang",
+    "recipe": "xmir-initramfs",
+    "image_match": "initramfs-factory\\.ubi$",
+    "instructions": {
+      "en": "Stock Xiaomi firmware detected. One manual step: run XMiR-Patcher, option 2, then option 7 with the initramfs image shown below. When the router reboots into OpenWrt (initramfs), run RouterForge again - it flashes the permanent firmware by itself.",
+      "ru": "Обнаружена заводская прошивка Xiaomi. Один ручной шаг: XMiR-Patcher, пункт 2, затем пункт 7 с initramfs-образом (он скачан и проверен). Когда роутер загрузится в OpenWrt (initramfs), запустите RouterForge снова - постоянную прошивку он поставит сам."
+    }
+  },
+  "pins": {
+    "25.12.6": {
+      "openwrt-25.12.6-mediatek-filogic-xiaomi_mi-router-ax3000t-squashfs-sysupgrade.bin": "286dbbaf16588c22daeaf6dbc8ca02573a1c30fbeb8592e3ba58b865c8726043",
+      "openwrt-25.12.6-mediatek-filogic-xiaomi_mi-router-ax3000t-initramfs-factory.ubi": "4ec4eb9d5d9e03cf437c0942d9389343e3b70536fbe3a84827db04fcb8482c2f"
+    }
+  }
+}
