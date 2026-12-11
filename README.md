@@ -3,6 +3,7 @@
 
   ![RouterForge Interface](https://cdn.discordapp.com/attachments/1553747651667689533/1575584735902564512/image.png?ex=6b09d121&is=6b087fa1&hm=742c669dac869609ad9112967a75d805db35875c176581e7d27b6069d58f90f7&)
 
+## NOTE! RouterForge is unstable. If you want to use programm - wait version on Forkop.
   
 <details>
  <summary>Инструкция на русском</summary>
