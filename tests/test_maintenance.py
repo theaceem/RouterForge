@@ -63,6 +63,57 @@ class MaintenanceTests(unittest.TestCase):
             self.assertEqual(m.get_domains(), ["one.example", "two.example"])
         self.assertEqual(r.uci("get", "forkop.rf_direct.destinations"), "one.example\ntwo.example")
 
+    def _sections(self, r):
+        from routerforge.backends import uci_template as U
+        return [(x.name, dict((k, v) for _, k, v in x.items).get("action")) for x in
+                U.parse_uci((r.root / "etc/config/forkop").read_text(encoding="utf-8")) if x.type == "section"]
+
+    def test_exclusions_use_existing_bypass_section_without_adding_one(self):
+        r, s, pw = setup_router()          # connection (rf_main) + bypass (rf_direct)
+        before = self._sections(r)
+        with self.open(r, s, pw) as m:
+            m.set_exclusions(["x.example"])
+        self.assertEqual(self._sections(r), before)
+        self.assertEqual(r.uci("get", "forkop.rf_direct.destinations"), "x.example")
+
+    def test_exclusions_find_bypass_section_by_action_not_by_name(self):
+        r, s, pw = setup_router()
+        r.uci("delete", "forkop.rf_direct")
+        r.uci("set", "forkop.byp=section")
+        r.uci("set", "forkop.byp.action=bypass")
+        r.uci("set", "forkop.byp.destinations=old.example")
+        with self.open(r, s, pw) as m:
+            self.assertEqual(m.get_domains(), ["old.example"])
+            m.set_exclusions(["new.example"])
+        self.assertEqual(r.uci("get", "forkop.byp.destinations"), "new.example")
+        self.assertEqual([n for n, _ in self._sections(r)].count("section_2"), 0)
+
+    def test_exclusions_create_section_2_when_only_connection_exists(self):
+        r, s, pw = setup_router()
+        r.uci("delete", "forkop.rf_direct")
+        self.assertEqual([a for _, a in self._sections(r)], ["connection"])
+        with self.open(r, s, pw) as m:
+            self.assertEqual(m.get_domains(), [])
+            m.set_exclusions(["a.example", "b.example"])
+            self.assertEqual(m.get_domains(), ["a.example", "b.example"])
+        self.assertEqual(r.uci("get", "forkop.section_2.label"), "Section 2")
+        self.assertEqual(r.uci("get", "forkop.section_2.action"), "exclusion")
+        self.assertEqual(r.uci("get", "forkop.section_2.destinations"), "a.example\nb.example")
+        self.assertEqual([a for _, a in self._sections(r)], ["connection", "exclusion"])
+        self.assertTrue(r.vpn_running())
+
+    def test_change_server_keeps_a_single_bypass_section(self):
+        r, s, pw = setup_router()
+        r.uci("delete", "forkop.rf_direct")
+        r.uci("set", "forkop.byp=section")
+        r.uci("set", "forkop.byp.action=bypass")
+        r.uci("set", "forkop.byp.destinations=keep.example")
+        with self.open(r, s, pw) as m:
+            m.set_vpn(NEW_LINK)
+        acts = [a for _, a in self._sections(r)]
+        self.assertEqual(sum(a in ("exclusion", "bypass") for a in acts), 1)
+        self.assertIn("keep.example", r.uci("get", "forkop.byp.destinations"))
+
     def test_wifi_change(self):
         r, s, pw = setup_router()
         with self.open(r, s, pw) as m:

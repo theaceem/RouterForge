@@ -44,5 +44,26 @@ class GuiSmoke(unittest.TestCase):
         self.assertTrue(page.open_btn.isVisibleTo(win) or page.report_dir)
 
 
+class GuiLiveSettings(unittest.TestCase):
+    def test_language_and_theme_apply_without_restart(self):
+        from unittest import mock
+        app = QApplication.instance() or QApplication([])
+        set_language("en")
+        s = Settings(data_dir=tempfile.mkdtemp(), language="en", theme="dark")
+        win = MainWindow(s, Runtime(demo=True), "dark")
+        try:
+            self.assertEqual(win.nav[0].text(), "Setup")
+            win.prefs.lang.setCurrentIndex(win.prefs.lang.findData("ru"))
+            win.prefs.theme.setCurrentIndex(win.prefs.theme.findData("light"))
+            with mock.patch.object(Settings, "save", lambda self, path=None: None):
+                win.prefs.save()
+            self.assertEqual(win.nav[0].text(), "Настройка")
+            self.assertEqual(win.setup.start.text(), "Старт")
+            self.assertEqual(win.mode, "light")
+            self.assertEqual((s.language, s.theme), ("ru", "light"))
+        finally:
+            set_language("en")
+
+
 if __name__ == "__main__":
     unittest.main()

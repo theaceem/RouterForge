@@ -1,15 +1,17 @@
-"""RouterForge GUI (PySide6). All logic lives in the core; this file only wires widgets to it."""
+"""RouterForge GUI (PySide6). All logic lives in the core; this file only wires widgets to it.
+
+Language and theme switch live: every page registers its texts with `bind()`, so `retranslate()` refreshes
+the whole window without a restart, and the theme is a style sheet that can be re-applied at any time."""
 from __future__ import annotations
 
 import sys
 import time
-from pathlib import Path
 
-from PySide6.QtCore import QObject, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QBrush, QColor, QDesktopServices
+from PySide6.QtCore import QObject, QRectF, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                               QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget,
+                               QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
+                               QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import __version__, exclusions, links
@@ -23,7 +25,7 @@ from ..scenario import STAGES, Hooks, Job, JobParams, gen_password
 from ..settings import Settings, countries, timezones
 from ..snapshots import list_snapshots
 from . import strings  # noqa: F401  (registers GUI strings)
-from .theme import TOKENS, qss, resolve
+from .theme import TOKENS, apply_theme, resolve
 
 
 # ----------------------------------------------------------------- runtime (real or demo)
@@ -92,41 +94,157 @@ class JobWorker(QThread):
 
 
 # ----------------------------------------------------------------- small widget helpers
+def repolish(w: QWidget):
+    w.style().unpolish(w)
+    w.style().polish(w)
+
+
+def prop(w: QWidget, **kw):
+    """Set dynamic properties the style sheet keys on (tone=..., state=...) and refresh the look."""
+    for k, v in kw.items():
+        w.setProperty(k, v)
+    repolish(w)
+
+
+def label(text: str = "", name: str = "", wrap: bool = True) -> QLabel:
+    lb = QLabel(text)
+    if name:
+        lb.setObjectName(name)
+    lb.setWordWrap(wrap)
+    return lb
+
+
 def card() -> tuple[QFrame, QVBoxLayout]:
     f = QFrame()
     f.setObjectName("card")
     lay = QVBoxLayout(f)
-    lay.setContentsMargins(18, 16, 18, 16)
-    lay.setSpacing(10)
+    lay.setContentsMargins(20, 18, 20, 18)
+    lay.setSpacing(12)
     return f, lay
 
 
-def label(text: str, name: str = "") -> QLabel:
-    lb = QLabel(text)
-    if name:
-        lb.setObjectName(name)
-    lb.setWordWrap(True)
-    return lb
+def hline() -> QFrame:
+    f = QFrame()
+    f.setObjectName("hline")
+    f.setFrameShape(QFrame.NoFrame)
+    return f
 
 
-def field(title: str, widget: QWidget) -> QWidget:
-    w = QWidget()
-    lay = QVBoxLayout(w)
-    lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(4)
-    lay.addWidget(label(title, "muted"))
-    lay.addWidget(widget)
-    return w
+def flat_scroll(inner: QWidget) -> QScrollArea:
+    sa = QScrollArea()
+    sa.setObjectName("flat")
+    sa.setWidgetResizable(True)
+    sa.setFrameShape(QFrame.NoFrame)
+    sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    sa.setWidget(inner)
+    return sa
 
 
 def message(parent, text: str, error: bool = False):
     (QMessageBox.warning if error else QMessageBox.information)(parent, "RouterForge", text)
 
 
-# ----------------------------------------------------------------- setup page
-class SetupPage(QWidget):
-    GLYPH = {"pending": ("○", "muted"), "run": ("●", "accent"), "done": ("✓", "ok"), "fail": ("✗", "danger")}
+class Page(QWidget):
+    """A page whose texts are registered with bind() so they can be re-rendered when the language changes."""
 
+    def __init__(self):
+        super().__init__()
+        self._binds: list = []
+
+    def bind(self, fn):
+        self._binds.append(fn)
+        fn()
+
+    def txt(self, widget, key: str, setter: str = "setText", **kw):
+        self.bind(lambda: getattr(widget, setter)(t(key, **kw)))
+        return widget
+
+    def retranslate(self):
+        for fn in self._binds:
+            fn()
+
+    # building blocks that follow the language
+    def title(self, key: str) -> QLabel:
+        return self.txt(label("", "sectionTitle", False), key)
+
+    def field(self, key: str, widget: QWidget) -> QWidget:
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(5)
+        lay.addWidget(self.txt(label("", "muted", False), key))
+        lay.addWidget(widget)
+        return w
+
+    def header(self, title_key: str, sub_key: str, right: QWidget | None = None) -> QHBoxLayout:
+        row = QHBoxLayout()
+        col = QVBoxLayout()
+        col.setSpacing(3)
+        col.addWidget(self.txt(label("", "h1", False), title_key))
+        col.addWidget(self.txt(label("", "subtitle", False), sub_key))
+        row.addLayout(col, 1)
+        if right is not None:
+            row.addWidget(right, 0, Qt.AlignTop)
+        return row
+
+
+def dlg_field(key: str, widget: QWidget) -> QWidget:
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(5)
+    lay.addWidget(label(t(key), "muted", False))
+    lay.addWidget(widget)
+    return w
+
+
+# ----------------------------------------------------------------- setup page
+class StepRow(QFrame):
+    """One stage of the setup: status mark, name, optional detail line, elapsed time."""
+
+    def __init__(self, name: str):
+        super().__init__()
+        self.setObjectName("stepRow")
+        self.name = name
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 8, 0, 8)
+        lay.setSpacing(12)
+        self.mark = QLabel()
+        self.mark.setObjectName("stepMark")
+        self.mark.setAlignment(Qt.AlignCenter)
+        self.mark.setFixedSize(22, 22)
+        mid = QVBoxLayout()
+        mid.setSpacing(1)
+        self.title = QLabel()
+        self.title.setObjectName("stepName")
+        self.sub = QLabel()
+        self.sub.setObjectName("stepSub")
+        self.sub.setWordWrap(True)
+        mid.addWidget(self.title)
+        mid.addWidget(self.sub)
+        self.time = QLabel()
+        self.time.setObjectName("stepTime")
+        lay.addWidget(self.mark, 0, Qt.AlignTop)
+        lay.addLayout(mid, 1)
+        lay.addWidget(self.time, 0, Qt.AlignTop)
+        self.state = "pending"
+        self.retranslate()
+        self.set_state("pending")
+
+    def retranslate(self):
+        self.title.setText(t("st." + self.name))
+
+    def set_state(self, state: str, secs: str = "", detail: str = ""):
+        self.state = state
+        self.mark.setText({"pending": "", "run": "●", "done": "✓", "fail": "✕"}.get(state, ""))
+        prop(self.mark, state=state)
+        prop(self.title, state=state)
+        self.time.setText(secs)
+        self.sub.setText(detail[:90])
+        self.sub.setVisible(bool(detail) and state in ("done", "fail"))
+
+
+class SetupPage(Page):
     def __init__(self, win: "MainWindow"):
         super().__init__()
         self.win = win
@@ -135,128 +253,217 @@ class SetupPage(QWidget):
         self.t_start = 0.0
         self.stage_started: dict = {}
         self.report_dir = ""
-        root = QHBoxLayout(self)
-        root.setContentsMargins(24, 22, 24, 22)
-        root.setSpacing(18)
+        self._no_servers = False
+        self._res: dict | None = None
+        root = QVBoxLayout(self)
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
+        self.badge = QLabel()
+        self.badge.setObjectName("pill")
+        prop(self.badge, tone="warn")
+        self.txt(self.badge, "ui.experimental")
+        root.addLayout(self.header("ui.setup", "ui.setup_sub", self.badge))
+        body = QHBoxLayout()
+        body.setSpacing(18)
+        root.addLayout(body, 1)
 
-        # ---- left: form
-        form_card, fl = card()
-        head = QHBoxLayout()
-        head.addWidget(label(t("ui.setup"), "h1"))
-        self.badge = QLabel(t("ui.experimental"))
-        self.badge.setObjectName("badge")
-        head.addStretch(1)
-        head.addWidget(self.badge)
-        fl.addLayout(head)
+        # ---- left: the form (three cards) + the main buttons
+        left = QVBoxLayout()
+        left.setSpacing(14)
+        inner = QWidget()
+        il = QVBoxLayout(inner)
+        il.setContentsMargins(0, 0, 6, 0)
+        il.setSpacing(14)
+
+        c1, l1 = card()
+        l1.addWidget(self.title("ui.sec_vpn"))
         self.source = QPlainTextEdit()
-        self.source.setPlaceholderText(t("ui.source_ph"))
-        self.source.setFixedHeight(64)
-        fl.addWidget(field(t("ui.source"), self.source))
-        row = QHBoxLayout()
-        self.load_btn = QPushButton(t("ui.load_servers"))
-        self.load_btn.clicked.connect(self.load_servers)
-        row.addWidget(self.load_btn)
-        row.addStretch(1)
-        fl.addLayout(row)
+        self.txt(self.source, "ui.source_ph", "setPlaceholderText")
+        self.source.setFixedHeight(66)
+        l1.addWidget(self.field("ui.source", self.source))
+        srow = QHBoxLayout()
+        srow.setSpacing(8)
         self.server = QComboBox()
-        self.server.addItem(t("ui.server_auto"), "")
-        fl.addWidget(field(t("ui.server"), self.server))
+        self.server.addItem("", "")
+        self.bind(lambda: self.server.setItemText(0, t("ui.no_servers") if self._no_servers else t("ui.server_auto")))
+        self.load_btn = QPushButton()
+        self.txt(self.load_btn, "ui.load_servers")
+        self.load_btn.clicked.connect(self.load_servers)
+        srow.addWidget(self.server, 1)
+        srow.addWidget(self.load_btn)
+        srow_box = QWidget()
+        srow_box.setLayout(srow)
+        srow.setContentsMargins(0, 0, 0, 0)
+        l1.addWidget(self.field("ui.server", srow_box))
+        il.addWidget(c1)
+
+        c2, l2 = card()
+        l2.addWidget(self.title("ui.sec_client"))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(12)
         self.client = QLineEdit()
-        fl.addWidget(field(t("ui.client"), self.client))
         self.ssid = QLineEdit()
-        fl.addWidget(field(t("ui.ssid"), self.ssid))
+        grid.addWidget(self.field("ui.client", self.client), 0, 0)
+        grid.addWidget(self.field("ui.ssid", self.ssid), 0, 1)
+        l2.addLayout(grid)
         pw_row = QHBoxLayout()
+        pw_row.setSpacing(8)
+        pw_row.setContentsMargins(0, 0, 0, 0)
         self.wpw = QLineEdit()
         self.wpw.setEchoMode(QLineEdit.Password)
-        gen = QPushButton(t("ui.generate"))
-        gen.clicked.connect(lambda: (self.wpw.setText(gen_password(12)), self.wpw.setEchoMode(QLineEdit.Normal)))
+        self.pw_show = QPushButton()
+        self.pw_show.setCheckable(True)
+        self.pw_show.toggled.connect(self._toggle_pw)
+        gen = QPushButton()
+        self.txt(gen, "ui.generate")
+        gen.clicked.connect(self._generate)
         pw_row.addWidget(self.wpw, 1)
+        pw_row.addWidget(self.pw_show)
         pw_row.addWidget(gen)
         pw_box = QWidget()
         pw_box.setLayout(pw_row)
-        pw_row.setContentsMargins(0, 0, 0, 0)
-        fl.addWidget(field(t("ui.wifipw"), pw_box))
+        l2.addWidget(self.field("ui.wifipw", pw_box))
+        self.bind(lambda: self.pw_show.setText(t("ui.hide") if self.pw_show.isChecked() else t("ui.shown_password")))
+        il.addWidget(c2)
+
+        c3, l3 = card()
+        l3.addWidget(self.title("ui.sec_router"))
         self.model = QComboBox()
-        self.model.addItem(t("ui.model_auto"), "auto")
+        self.model.addItem("", "auto")
         for p in PROFILES:
             if p.supported:
                 self.model.addItem(p.title, p.key)
-        fl.addWidget(field(t("ui.model"), self.model))
-        self.adv_toggle = QPushButton("▸ " + t("ui.advanced"))
+        self.bind(lambda: self.model.setItemText(0, t("ui.model_auto")))
+        l3.addWidget(self.field("ui.model", self.model))
+        self.adv_toggle = QPushButton()
         self.adv_toggle.setObjectName("link")
+        self.adv_toggle.setCursor(Qt.PointingHandCursor)
         self.adv_toggle.clicked.connect(self.toggle_adv)
-        fl.addWidget(self.adv_toggle)
+        l3.addWidget(self.adv_toggle)
         self.adv = QWidget()
         al = QVBoxLayout(self.adv)
         al.setContentsMargins(0, 0, 0, 0)
+        al.setSpacing(12)
         self.host = QLineEdit()
         self.rootpw = QLineEdit()
         self.rootpw.setEchoMode(QLineEdit.Password)
+        ag = QGridLayout()
+        ag.setHorizontalSpacing(12)
+        ag.addWidget(self.field("ui.host", self.host), 0, 0)
+        ag.addWidget(self.field("ui.rootpw", self.rootpw), 0, 1)
+        al.addLayout(ag)
         self.fw = QLineEdit()
-        fw_btn = QPushButton(t("ui.browse"))
+        fw_btn = QPushButton()
+        self.txt(fw_btn, "ui.browse")
         fw_btn.clicked.connect(self.pick_fw)
         fw_row = QHBoxLayout()
         fw_row.setContentsMargins(0, 0, 0, 0)
+        fw_row.setSpacing(8)
         fw_row.addWidget(self.fw, 1)
         fw_row.addWidget(fw_btn)
         fw_box = QWidget()
         fw_box.setLayout(fw_row)
-        al.addWidget(field(t("ui.host"), self.host))
-        al.addWidget(field(t("ui.rootpw"), self.rootpw))
-        al.addWidget(field(t("ui.firmware"), fw_box))
+        al.addWidget(self.field("ui.firmware", fw_box))
         self.adv.setVisible(False)
-        fl.addWidget(self.adv)
-        fl.addStretch(1)
-        root.addWidget(form_card, 5)
+        self.bind(self._adv_text)
+        l3.addWidget(self.adv)
+        il.addWidget(c3)
+        il.addStretch(1)
+        left.addWidget(flat_scroll(inner), 1)
+
+        btns = QHBoxLayout()
+        self.stop = QPushButton()
+        self.stop.setObjectName("danger")
+        self.txt(self.stop, "ui.stop")
+        self.stop.setEnabled(False)
+        self.stop.clicked.connect(self.stop_job)
+        self.start = QPushButton()
+        self.start.setObjectName("primary")
+        self.txt(self.start, "ui.start")
+        self.start.clicked.connect(self.start_job)
+        btns.addWidget(self.stop)
+        btns.addStretch(1)
+        btns.addWidget(self.start)
+        left.addLayout(btns)
+        body.addLayout(left, 5)
 
         # ---- right: progress
-        prog_card, pl = card()
+        prog, pl = card()
         top = QHBoxLayout()
-        self.total = label("0:00", "h1")
-        top.addWidget(label(t("ui.total"), "muted"))
-        top.addWidget(self.total)
+        top.addWidget(self.title("ui.sec_progress"))
         top.addStretch(1)
+        top.addWidget(self.txt(label("", "muted", False), "ui.total"))
+        self.total = label("0:00", "h2", False)
+        top.addWidget(self.total)
         pl.addLayout(top)
-        self.steps = QListWidget()
-        self.steps.setObjectName("steps")
-        self.steps.setSelectionMode(QListWidget.NoSelection)
-        for name in STAGES:
-            self.steps.addItem(QListWidgetItem())
-        pl.addWidget(self.steps, 1)
-        self.result = label("", "h2")
-        pl.addWidget(self.result)
-        self.open_btn = QPushButton(t("ui.open_folder"))
+        self.bar = QProgressBar()
+        self.bar.setObjectName("progress")
+        self.bar.setTextVisible(False)
+        self.bar.setRange(0, len(STAGES))
+        pl.addWidget(self.bar)
+        self.count = label("", "helper", False)
+        pl.addWidget(self.count)
+        steps_inner = QWidget()
+        sl = QVBoxLayout(steps_inner)
+        sl.setContentsMargins(0, 0, 6, 0)
+        sl.setSpacing(0)
+        self.rows = {name: StepRow(name) for name in STAGES}
+        for r in self.rows.values():
+            sl.addWidget(r)
+        sl.addStretch(1)
+        pl.addWidget(flat_scroll(steps_inner), 1)
+
+        self.banner = QFrame()
+        self.banner.setObjectName("banner")
+        bl = QVBoxLayout(self.banner)
+        bl.setContentsMargins(16, 14, 16, 14)
+        bl.setSpacing(6)
+        self.result = label("", "bannerTitle")
+        self.result_detail = label("", "subtitle")
+        self.result_detail.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.open_btn = QPushButton()
+        self.txt(self.open_btn, "ui.open_folder")
         self.open_btn.clicked.connect(self.open_folder)
         self.open_btn.hide()
-        pl.addWidget(self.open_btn)
-        self.log_toggle = QPushButton("▸ " + t("ui.log"))
+        bl.addWidget(self.result)
+        bl.addWidget(self.result_detail)
+        bl.addWidget(self.open_btn, 0, Qt.AlignLeft)
+        self.banner.hide()
+        pl.addWidget(self.banner)
+
+        self.log_toggle = QPushButton()
         self.log_toggle.setObjectName("link")
+        self.log_toggle.setCursor(Qt.PointingHandCursor)
         self.log_toggle.clicked.connect(self.toggle_log)
         pl.addWidget(self.log_toggle)
         self.log = QPlainTextEdit()
         self.log.setObjectName("log")
         self.log.setReadOnly(True)
-        self.log.setMinimumHeight(150)
+        self.log.setMinimumHeight(140)
         self.log.hide()
+        self.bind(self._log_text)
         pl.addWidget(self.log)
-        btns = QHBoxLayout()
-        self.start = QPushButton(t("ui.start"))
-        self.start.setObjectName("primary")
-        self.start.clicked.connect(self.start_job)
-        self.stop = QPushButton(t("ui.stop"))
-        self.stop.setObjectName("danger")
-        self.stop.setEnabled(False)
-        self.stop.clicked.connect(self.stop_job)
-        btns.addWidget(self.stop)
-        btns.addStretch(1)
-        btns.addWidget(self.start)
-        pl.addLayout(btns)
-        root.addWidget(prog_card, 4)
+        body.addWidget(prog, 4)
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.reset_steps()
         self.refresh_badge()
+        self.bind(self._update_count)
+        self.bind(self.render_result)
+
+    # ---- language
+    def retranslate(self):
+        super().retranslate()
+        for r in self.rows.values():
+            r.retranslate()
+
+    def _adv_text(self):
+        self.adv_toggle.setText(("▾ " if self.adv.isVisible() else "▸ ") + t("ui.advanced"))
+
+    def _log_text(self):
+        self.log_toggle.setText(("▾ " if self.log.isVisible() else "▸ ") + t("ui.log"))
 
     # ---- helpers
     def refresh_badge(self):
@@ -268,45 +475,54 @@ class SetupPage(QWidget):
             draft = False
         self.badge.setVisible(draft)
 
+    def _toggle_pw(self, shown: bool):
+        self.wpw.setEchoMode(QLineEdit.Normal if shown else QLineEdit.Password)
+        self.pw_show.setText(t("ui.hide") if shown else t("ui.shown_password"))
+
+    def _generate(self):
+        self.wpw.setText(gen_password(12))
+        self.pw_show.setChecked(True)
+
     def toggle_adv(self):
-        show = not self.adv.isVisible()
-        self.adv.setVisible(show)
-        self.adv_toggle.setText(("▾ " if show else "▸ ") + t("ui.advanced"))
+        self.adv.setVisible(not self.adv.isVisible())
+        self._adv_text()
 
     def toggle_log(self):
-        show = not self.log.isVisible()
-        self.log.setVisible(show)
-        self.log_toggle.setText(("▾ " if show else "▸ ") + t("ui.log"))
+        self.log.setVisible(not self.log.isVisible())
+        self._log_text()
 
     def pick_fw(self):
         path, _ = QFileDialog.getOpenFileName(self, t("ui.firmware"))
         if path:
             self.fw.setText(path)
 
+    def _update_count(self):
+        done = sum(1 for r in self.rows.values() if r.state == "done")
+        self.bar.setValue(done)
+        self.count.setText(t("ui.progress", done=done, total=len(STAGES)))
+
     def reset_steps(self):
-        for i, name in enumerate(STAGES):
-            self.set_step(name, "pending")
-        self.result.setText("")
+        for r in self.rows.values():
+            r.set_state("pending")
+        self._res = None
+        self.banner.hide()
         self.open_btn.hide()
         self.stage_started.clear()
+        self._update_count()
 
     def set_step(self, name: str, state: str, detail: str = ""):
-        i = STAGES.index(name)
-        glyph, tone = self.GLYPH[state]
+        row = self.rows[name]
         secs = ""
         if state == "run":
             self.stage_started[name] = time.monotonic()
         elif name in self.stage_started:
-            secs = f"   {int(time.monotonic() - self.stage_started[name])}s"
-        text = f"{glyph}   {t('st.' + name)}{secs}"
-        if detail and state == "done":
-            text += f"\n      {detail[:90]}"
-        item = self.steps.item(i)
-        item.setText(text)
-        item.setForeground(QBrush(QColor(TOKENS[self.win.mode][tone])))
+            secs = f"{int(time.monotonic() - self.stage_started[name])}s"
+        row.set_state(state, secs, detail)
+        self._update_count()
 
     def tick(self):
-        self.total.setText(f"{int(time.monotonic() - self.t_start) // 60}:{int(time.monotonic() - self.t_start) % 60:02d}")
+        n = int(time.monotonic() - self.t_start)
+        self.total.setText(f"{n // 60}:{n % 60:02d}")
 
     # ---- servers
     def load_servers(self):
@@ -320,11 +536,11 @@ class SetupPage(QWidget):
     def servers_loaded(self, src):
         self.load_btn.setEnabled(True)
         self.server.clear()
-        self.server.addItem(t("ui.server_auto"), "")
+        self._no_servers = not src.servers
+        self.server.addItem("", "")
+        self.server.setItemText(0, t("ui.no_servers") if self._no_servers else t("ui.server_auto"))
         for s in src.servers:
             self.server.addItem(s.label, s.raw)
-        if not src.servers:
-            self.server.setItemText(0, t("ui.no_servers"))
 
     def _keep(self, worker):
         self.win.keep(worker)
@@ -362,33 +578,72 @@ class SetupPage(QWidget):
         self.start.setEnabled(True)
         self.stop.setEnabled(False)
         job = self.worker.job
-        key = {"ok": "ui.result_ok", "warn": "ui.result_warn"}.get(res["status"], "ui.result_fail")
-        text = t(key)
-        if res.get("error"):
-            text += f"\n{res['error']['msg']}" + (f"\n→ {res['error']['hint']}" if res["error"]["hint"] else "")
-        for w in job.warnings:
-            text += f"\n⚠ {w}"
-        self.result.setText(text)
+        self._res = {"status": res["status"], "error": res.get("error"), "warnings": list(job.warnings)}
         if res["status"] in ("ok", "warn") and getattr(job, "report_dir", None):
             self.report_dir = str(job.report_dir)
-            self.open_btn.show()
+        self.render_result()
+
+    def render_result(self):
+        r = self._res
+        if not r:
+            return
+        tone = {"ok": "ok", "warn": "warn"}.get(r["status"], "fail")
+        self.result.setText(t({"ok": "ui.result_ok", "warn": "ui.result_warn"}.get(r["status"], "ui.result_fail")))
+        parts = []
+        if r.get("error"):
+            parts.append(r["error"]["msg"] + (f"\n→ {r['error']['hint']}" if r["error"].get("hint") else ""))
+        parts += [f"⚠ {w}" for w in r["warnings"]]
+        self.result_detail.setText("\n".join(parts))
+        self.result_detail.setVisible(bool(parts))
+        prop(self.banner, tone=tone)
+        prop(self.result, tone=tone)
+        self.open_btn.setVisible(bool(self.report_dir) and r["status"] in ("ok", "warn"))
+        self.banner.show()
 
     def open_folder(self):
         if self.report_dir:
             QDesktopServices.openUrl(QUrl.fromLocalFile(self.report_dir))
 
 
-# ----------------------------------------------------------------- maintenance page
+# ----------------------------------------------------------------- dialogs
+def button_box(dlg: QDialog) -> QDialogButtonBox:
+    bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    bb.button(QDialogButtonBox.Ok).setText(t("ui.ok"))
+    bb.button(QDialogButtonBox.Ok).setObjectName("primary")
+    bb.button(QDialogButtonBox.Cancel).setText(t("ui.cancel"))
+    bb.accepted.connect(dlg.accept)
+    bb.rejected.connect(dlg.reject)
+    return bb
+
+
+def dialog_layout(dlg: QDialog, title: str, sub: str = "") -> QVBoxLayout:
+    lay = QVBoxLayout(dlg)
+    lay.setContentsMargins(24, 22, 24, 20)
+    lay.setSpacing(12)
+    lay.addWidget(label(title, "h2", False))
+    if sub:
+        lay.addWidget(label(sub, "subtitle"))
+    return lay
+
+
 class DomainsDialog(QDialog):
-    def __init__(self, parent, settings: Settings, current: list):
+    def __init__(self, parent, settings: Settings, current: list, section: str = "", exists: bool = True, new_label: str = ""):
         super().__init__(parent)
         self.setWindowTitle(t("ui.exclusions"))
-        self.resize(480, 560)
-        lay = QVBoxLayout(self)
-        lay.addWidget(label(t("ui.edit_domains_hint"), "muted"))
+        self.resize(540, 620)
+        lay = dialog_layout(self, t("ui.exclusions"), t("ui.edit_domains_hint"))
+        if section:
+            info = QLabel(t("ui.excl_section", name=section) if exists else t("ui.excl_create", label=new_label, name=section))
+            info.setObjectName("pill")
+            info.setWordWrap(True)
+            prop(info, tone="ok" if exists else "warn")
+            lay.addWidget(info)
         self.edit = QPlainTextEdit("\n".join(current))
         lay.addWidget(self.edit, 1)
+        self.count = label("", "helper", False)
+        lay.addWidget(self.count)
         row = QHBoxLayout()
+        row.setSpacing(8)
         self.preset = QComboBox()
         self.preset.addItems(exclusions.list_presets(settings))
         load = QPushButton(t("ui.load_preset"))
@@ -396,10 +651,16 @@ class DomainsDialog(QDialog):
         row.addWidget(self.preset, 1)
         row.addWidget(load)
         lay.addLayout(row)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.accepted.connect(self.accept)
-        bb.rejected.connect(self.reject)
-        lay.addWidget(bb)
+        lay.addWidget(button_box(self))
+        self.edit.textChanged.connect(self._changed)
+        self._changed()
+
+    def _changed(self):
+        domains, problems = exclusions.parse_domains(self.edit.toPlainText())
+        text = t("ui.n_domains", n=len(domains))
+        if problems:
+            text += "   ·   " + t("ui.n_skipped", n=len(problems))
+        self.count.setText(text)
 
     def domains(self) -> list:
         return exclusions.parse_domains(self.edit.toPlainText())[0]
@@ -409,21 +670,26 @@ class VpnDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle(t("ui.change_vpn"))
-        self.resize(520, 260)
-        lay = QVBoxLayout(self)
+        self.resize(540, 340)
+        lay = dialog_layout(self, t("ui.change_vpn"), t("ui.vpn_hint"))
         self.source = QPlainTextEdit()
         self.source.setPlaceholderText(t("ui.source_ph"))
-        lay.addWidget(self.source)
+        self.source.setFixedHeight(80)
+        lay.addWidget(dlg_field("ui.source", self.source))
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.setContentsMargins(0, 0, 0, 0)
         self.server = QComboBox()
         self.server.addItem(t("ui.server_auto"), "")
         load = QPushButton(t("ui.load_servers"))
         load.clicked.connect(self.load)
-        lay.addWidget(load)
-        lay.addWidget(self.server)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.accepted.connect(self.accept)
-        bb.rejected.connect(self.reject)
-        lay.addWidget(bb)
+        row.addWidget(self.server, 1)
+        row.addWidget(load)
+        box = QWidget()
+        box.setLayout(row)
+        lay.addWidget(dlg_field("ui.server", box))
+        lay.addStretch(1)
+        lay.addWidget(button_box(self))
 
     def load(self):
         try:
@@ -441,57 +707,125 @@ class WifiDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle(t("ui.wifi"))
-        lay = QVBoxLayout(self)
+        self.resize(460, 260)
+        lay = dialog_layout(self, t("ui.wifi"), t("ui.d_wifi"))
         self.ssid = QLineEdit()
         self.pw = QLineEdit()
-        lay.addWidget(field(t("ui.ssid"), self.ssid))
-        lay.addWidget(field(t("ui.wifipw"), self.pw))
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.accepted.connect(self.accept)
-        bb.rejected.connect(self.reject)
-        lay.addWidget(bb)
+        self.pw.setEchoMode(QLineEdit.Password)
+        gen = QPushButton(t("ui.generate"))
+        gen.clicked.connect(lambda: (self.pw.setText(gen_password(12)), self.pw.setEchoMode(QLineEdit.Normal)))
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.pw, 1)
+        row.addWidget(gen)
+        box = QWidget()
+        box.setLayout(row)
+        lay.addWidget(dlg_field("ui.ssid", self.ssid))
+        lay.addWidget(dlg_field("ui.wifipw", box))
+        lay.addStretch(1)
+        lay.addWidget(button_box(self))
 
 
-class MaintenancePage(QWidget):
+# ----------------------------------------------------------------- maintenance page
+class Tile(QPushButton):
+    """A big clickable operation: title + one line of what it does."""
+
+    def __init__(self, page: Page, title_key: str, desc_key: str, fn):
+        super().__init__()
+        self.setObjectName("tile")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(78)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 13, 16, 13)
+        lay.setSpacing(3)
+        self.t1 = QLabel()
+        self.t1.setObjectName("tileTitle")
+        self.t2 = QLabel()
+        self.t2.setObjectName("tileDesc")
+        self.t2.setWordWrap(True)
+        for w in (self.t1, self.t2):
+            w.setAttribute(Qt.WA_TransparentForMouseEvents)
+        lay.addWidget(self.t1)
+        lay.addWidget(self.t2)
+        lay.addStretch(1)
+        self.clicked.connect(fn)
+        page.bind(lambda: (self.t1.setText(t(title_key)), self.t2.setText(t(desc_key))))
+
+
+class MaintenancePage(Page):
     def __init__(self, win: "MainWindow"):
         super().__init__()
         self.win = win
         self.bus = LogBus()
+        self._status: dict | None = None
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 22, 24, 22)
-        root.setSpacing(14)
-        root.addWidget(label(t("ui.maint"), "h1"))
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
+        root.addLayout(self.header("ui.maint", "ui.maint_sub"))
+
         c1, l1 = card()
+        l1.addWidget(self.title("ui.sec_conn"))
         row = QHBoxLayout()
+        row.setSpacing(10)
         self.host = QLineEdit()
-        self.host.setPlaceholderText(t("ui.host"))
+        self.txt(self.host, "ui.host", "setPlaceholderText")
         self.pw = QLineEdit()
         self.pw.setEchoMode(QLineEdit.Password)
-        self.pw.setPlaceholderText(t("ui.rootpw"))
-        self.btn_status = QPushButton(t("ui.connect"))
+        self.txt(self.pw, "ui.rootpw", "setPlaceholderText")
+        self.btn_status = QPushButton()
         self.btn_status.setObjectName("primary")
+        self.txt(self.btn_status, "ui.connect")
         self.btn_status.clicked.connect(self.show_status)
         row.addWidget(self.host, 1)
         row.addWidget(self.pw, 1)
         row.addWidget(self.btn_status)
         l1.addLayout(row)
-        self.status = label("", "muted")
-        l1.addWidget(self.status)
+        self.state_box = QWidget()
+        sb = QVBoxLayout(self.state_box)
+        sb.setContentsMargins(0, 4, 0, 0)
+        sb.setSpacing(12)
+        sb.addWidget(hline())
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(18)
+        self.kv: dict = {}
+        for i, (key, name) in enumerate((("ui.k_model", "model"), ("ui.k_os", "openwrt"), ("ui.k_vpn", "backend"),
+                                         ("ui.k_host", "host"), ("ui.k_service", "service"))):
+            cell = QVBoxLayout()
+            cell.setSpacing(3)
+            cell.addWidget(self.txt(label("", "muted", False), key))
+            val = label("", "pill" if name == "service" else "kvValue", False)
+            self.kv[name] = val
+            cell.addWidget(val, 0, Qt.AlignLeft)
+            grid.addLayout(cell, 0, i)
+            grid.setColumnStretch(i, 1)
+        sb.addLayout(grid)
+        self.state_box.hide()
+        l1.addWidget(self.state_box)
         root.addWidget(c1)
-        c2, l2 = card()
+
+        root.addWidget(self.title("ui.sec_ops"))
+        ops = QGridLayout()
+        ops.setHorizontalSpacing(12)
+        ops.setVerticalSpacing(12)
         self.ops = []
-        for key, fn in (("ui.change_vpn", self.op_vpn), ("ui.exclusions", self.op_exclusions), ("ui.wifi", self.op_wifi),
-                        ("ui.update", self.op_update), ("ui.migrate", self.op_migrate)):
-            b = QPushButton(t(key))
-            b.clicked.connect(fn)
-            l2.addWidget(b)
-            self.ops.append(b)
-        root.addWidget(c2)
+        for i, (tk, dk, fn) in enumerate((("ui.change_vpn", "ui.d_vpn", self.op_vpn), ("ui.exclusions", "ui.d_excl", self.op_exclusions),
+                                          ("ui.wifi", "ui.d_wifi", self.op_wifi), ("ui.update", "ui.d_update", self.op_update),
+                                          ("ui.migrate", "ui.d_migrate", self.op_migrate))):
+            tile = Tile(self, tk, dk, fn)
+            ops.addWidget(tile, i // 3, i % 3)
+            self.ops.append(tile)
+        for col in range(3):
+            ops.setColumnStretch(col, 1)
+        root.addLayout(ops)
+
         self.log = QPlainTextEdit()
         self.log.setObjectName("log")
         self.log.setReadOnly(True)
+        self.log.setMinimumHeight(110)
         root.addWidget(self.log, 1)
         self.bus.line.connect(self.log.appendPlainText)
+        self.bind(self.render_status)
 
     def conn(self):
         return self.host.text().strip(), [self.pw.text()]
@@ -528,11 +862,34 @@ class MaintenancePage(QWidget):
         self.win.keep(w)
         w.start()
 
+    # ---- state card
     def show_status(self):
         def show(st):
-            self.status.setText("\n".join(f"{k}: {v}" for k, v in st.items() if v not in (None, "")))
+            self._status = st
+            self.render_status()
         self.run_op(t("ui.status"), lambda m: m.status(), show)
 
+    def render_status(self):
+        st = self._status
+        if not st:
+            return
+        backend = st.get("backend")
+        ver = (st.get("version") or "").strip()
+        self.kv["model"].setText(str(st.get("model") or st.get("board") or "—"))
+        self.kv["openwrt"].setText(str(st.get("openwrt") or "—"))
+        self.kv["backend"].setText((backend.capitalize() + (f"  {ver.split(' ')[-1]}" if ver else "")) if backend else "—")
+        self.kv["host"].setText(str(st.get("host") or "—"))
+        svc = self.kv["service"]
+        if backend:
+            running = bool(st.get("service_running"))
+            svc.setText(t("ui.svc_on" if running else "ui.svc_off"))
+            prop(svc, tone="ok" if running else "fail")
+        else:
+            svc.setText("—")
+            prop(svc, tone="")
+        self.state_box.show()
+
+    # ---- operations
     def op_vpn(self):
         dlg = VpnDialog(self)
         if dlg.exec():
@@ -540,12 +897,12 @@ class MaintenancePage(QWidget):
             self.run_op(t("ui.change_vpn"), lambda m: m.set_vpn(src, picked))
 
     def op_exclusions(self):
-        def open_dialog(current):
-            dlg = DomainsDialog(self, self.win.settings, current)
+        def open_dialog(state):
+            dlg = DomainsDialog(self, self.win.settings, state["domains"], state["section"], state["exists"], state["label"])
             if dlg.exec():
                 new = dlg.domains()
                 self.run_op(t("ui.exclusions"), lambda m: m.set_exclusions(new))
-        self.run_op(t("ui.exclusions"), lambda m: m.get_domains(), open_dialog)
+        self.run_op(t("ui.exclusions"), lambda m: m.exclusion_state(), open_dialog)
 
     def op_wifi(self):
         dlg = WifiDialog(self)
@@ -562,38 +919,51 @@ class MaintenancePage(QWidget):
 
 
 # ----------------------------------------------------------------- snapshots page
-class SnapshotsPage(QWidget):
+class SnapshotsPage(Page):
     def __init__(self, win: "MainWindow"):
         super().__init__()
         self.win = win
         self.snaps: list = []
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 22, 24, 22)
-        root.setSpacing(14)
-        head = QHBoxLayout()
-        head.addWidget(label(t("ui.snaps"), "h1"))
-        head.addStretch(1)
-        refresh = QPushButton(t("ui.refresh"))
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
+        refresh = QPushButton()
+        self.txt(refresh, "ui.refresh")
         refresh.clicked.connect(self.reload)
-        head.addWidget(refresh)
-        root.addLayout(head)
+        root.addLayout(self.header("ui.snaps", "ui.snaps_sub", refresh))
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Snapshot", "Reason", "Router", "Files"])
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.bind(lambda: self.table.setHorizontalHeaderLabels(
+            [t("ui.col_snapshot"), t("ui.col_reason"), t("ui.col_router"), t("ui.col_files")]))
+        hh = self.table.horizontalHeader()
+        for i in range(3):
+            hh.setSectionResizeMode(i, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(3, QHeaderView.Stretch)
+        hh.setHighlightSections(False)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setShowGrid(False)
+        self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SingleSelection)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         root.addWidget(self.table, 1)
+        self.empty = self.txt(label("", "subtitle", False), "ui.snaps_empty")
+        self.empty.setAlignment(Qt.AlignCenter)
+        root.addWidget(self.empty, 1)
         row = QHBoxLayout()
-        self.b_cfg = QPushButton(t("ui.restore_cfg"))
+        row.setSpacing(10)
+        self.b_cfg = QPushButton()
+        self.txt(self.b_cfg, "ui.restore_cfg")
         self.b_cfg.clicked.connect(lambda: self.restore(False))
-        self.b_full = QPushButton(t("ui.restore_full"))
+        self.b_full = QPushButton()
         self.b_full.setObjectName("danger")
+        self.txt(self.b_full, "ui.restore_full")
         self.b_full.clicked.connect(lambda: self.restore(True))
         row.addWidget(self.b_cfg)
         row.addWidget(self.b_full)
         row.addStretch(1)
         root.addLayout(row)
-        root.addWidget(label(t("ui.maint") + ": " + t("ui.host") + " / " + t("ui.rootpw"), "muted"))
+        root.addWidget(self.txt(label("", "helper"), "ui.snap_hint"))
+        self.reload()
 
     def reload(self):
         self.snaps = list_snapshots(self.win.settings.root)
@@ -603,6 +973,11 @@ class SnapshotsPage(QWidget):
             cells = (s.name, s.reason, r.get("MODEL") or r.get("BOARD", ""), ", ".join(sorted(s.files)))
             for j, txt in enumerate(cells):
                 self.table.setItem(i, j, QTableWidgetItem(txt))
+        has = bool(self.snaps)
+        self.table.setVisible(has)
+        self.empty.setVisible(not has)
+        self.b_cfg.setEnabled(has)
+        self.b_full.setEnabled(has)
 
     def restore(self, full: bool):
         rows = self.table.selectionModel().selectedRows()
@@ -615,26 +990,30 @@ class SnapshotsPage(QWidget):
 
 
 # ----------------------------------------------------------------- settings page
-class SettingsPage(QWidget):
+class SettingsPage(Page):
     def __init__(self, win: "MainWindow"):
         super().__init__()
         self.win = win
         s = win.settings
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 22, 24, 22)
-        root.addWidget(label(t("ui.settings"), "h1"))
-        c, lay = card()
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
+        root.addLayout(self.header("ui.settings", "ui.settings_sub"))
+
         self.lang = QComboBox()
-        for code, name in (("auto", "Auto"), ("ru", "Русский"), ("en", "English")):
-            self.lang.addItem(name, code)
+        self.lang.addItem("", "auto")
+        self.lang.addItem("Русский", "ru")
+        self.lang.addItem("English", "en")
         self.theme = QComboBox()
-        for code, name in (("auto", "Auto"), ("dark", "Dark"), ("light", "Light")):
-            self.theme.addItem(name, code)
+        for code in ("auto", "dark", "light"):
+            self.theme.addItem("", code)
+        self.bind(self._combo_names)
         self.country = QComboBox()
         for code, info in sorted(countries().items(), key=lambda kv: kv[1]["name"]):
             self.country.addItem(f"{info['name']} ({code})", code)
         self.tz = QComboBox()
         self.tz.addItems(sorted(timezones()))
+        self.tz.setMaxVisibleItems(16)
         self.preset = QComboBox()
         self.preset.addItem("-", "")
         for p in exclusions.list_presets(s):
@@ -643,28 +1022,67 @@ class SettingsPage(QWidget):
         self.backend.addItem("Forkop", "forkop")
         self.backend.addItem("Podkop (legacy)", "podkop")
         self.lan = QLineEdit(s.lan_ip)
-        self.encrypt = QCheckBox(t("ui.encrypt"))
+        self.encrypt = QCheckBox()
+        self.txt(self.encrypt, "ui.encrypt")
         self.pass_edit = QLineEdit()
         self.pass_edit.setEchoMode(QLineEdit.Password)
-        self.pass_edit.setPlaceholderText(t("ui.passphrase"))
+        self.txt(self.pass_edit, "ui.passphrase", "setPlaceholderText")
+        self.encrypt.toggled.connect(self.pass_edit.setVisible)
         self.brand = QLineEdit(s.brand_name)
         self.contact = QLineEdit(s.brand_contact)
-        for title, w in (("ui.language", self.lang), ("ui.theme", self.theme), ("ui.country", self.country), ("ui.timezone", self.tz),
-                         ("ui.preset", self.preset), ("ui.backend", self.backend), ("ui.lan", self.lan)):
-            lay.addWidget(field(t(title), w))
-        lay.addWidget(self.encrypt)
-        lay.addWidget(self.pass_edit)
-        lay.addWidget(field(t("ui.brand"), self.brand))
-        lay.addWidget(field(t("ui.contact"), self.contact))
-        self.country.currentIndexChanged.connect(self.country_changed)
-        save = QPushButton(t("ui.save"))
+
+        inner = QWidget()
+        il = QVBoxLayout(inner)
+        il.setContentsMargins(0, 0, 6, 0)
+        il.setSpacing(14)
+
+        def grid_card(title_key, cells):
+            c, cl = card()
+            cl.addWidget(self.title(title_key))
+            g = QGridLayout()
+            g.setHorizontalSpacing(14)
+            g.setVerticalSpacing(12)
+            g.setColumnStretch(0, 1)
+            g.setColumnStretch(1, 1)
+            for i, (key, w) in enumerate(cells):
+                g.addWidget(self.field(key, w), i // 2, i % 2)
+            cl.addLayout(g)
+            il.addWidget(c)
+            return cl
+
+        grid_card("ui.sec_interface", (("ui.language", self.lang), ("ui.theme", self.theme)))
+        grid_card("ui.sec_router", (("ui.country", self.country), ("ui.timezone", self.tz), ("ui.lan", self.lan),
+                                    ("ui.backend", self.backend), ("ui.preset", self.preset)))
+        sec = grid_card("ui.sec_security", ())
+        sec.addWidget(self.encrypt)
+        sec.addWidget(self.pass_edit)
+        grid_card("ui.sec_handout", (("ui.brand", self.brand), ("ui.contact", self.contact)))
+        il.addStretch(1)
+        root.addWidget(flat_scroll(inner), 1)
+
+        bar = QHBoxLayout()
+        bar.addStretch(1)
+        self.saved = QLabel()
+        self.saved.setObjectName("pill")
+        prop(self.saved, tone="ok")
+        self.txt(self.saved, "ui.applied")
+        self.saved.hide()
+        save = QPushButton()
         save.setObjectName("primary")
+        self.txt(save, "ui.save")
         save.clicked.connect(self.save)
-        lay.addWidget(save)
-        lay.addWidget(label(t("ui.restart_needed"), "muted"))
-        root.addWidget(c)
-        root.addStretch(1)
+        bar.addWidget(self.saved)
+        bar.addSpacing(12)
+        bar.addWidget(save)
+        root.addLayout(bar)
+
+        self.country.currentIndexChanged.connect(self.country_changed)
         self.load(s)
+
+    def _combo_names(self):
+        self.lang.setItemText(self.lang.findData("auto"), t("ui.auto"))
+        for code, key in (("auto", "ui.auto"), ("dark", "ui.dark"), ("light", "ui.light")):
+            self.theme.setItemText(self.theme.findData(code), t(key))
 
     def _select(self, combo: QComboBox, data):
         i = combo.findData(data)
@@ -679,6 +1097,7 @@ class SettingsPage(QWidget):
         self._select(self.preset, s.exclusion_preset)
         self._select(self.backend, s.backend)
         self.encrypt.setChecked(s.encrypt_secrets)
+        self.pass_edit.setVisible(s.encrypt_secrets)
 
     def country_changed(self):
         info = countries().get(self.country.currentData())
@@ -687,31 +1106,84 @@ class SettingsPage(QWidget):
             self._select(self.preset, info.get("preset", ""))
 
     def save(self):
+        from dataclasses import fields, replace
         s = self.win.settings
-        s.language, s.theme = self.lang.currentData(), self.theme.currentData()
-        s.country, s.timezone = self.country.currentData(), self.tz.currentText()
-        s.exclusion_preset, s.backend = self.preset.currentData(), self.backend.currentData()
-        s.lan_ip, s.encrypt_secrets = self.lan.text().strip(), self.encrypt.isChecked()
-        s.brand_name, s.brand_contact = self.brand.text().strip(), self.contact.text().strip()
-        self.win.set_passphrase(self.pass_edit.text())
-        errs = s.validate()
+        new = replace(s)                      # validate a copy: a rejected form must not change the live settings
+        new.language, new.theme = self.lang.currentData(), self.theme.currentData()
+        new.country, new.timezone = self.country.currentData(), self.tz.currentText()
+        new.exclusion_preset, new.backend = self.preset.currentData(), self.backend.currentData()
+        new.lan_ip, new.encrypt_secrets = self.lan.text().strip(), self.encrypt.isChecked()
+        new.brand_name, new.brand_contact = self.brand.text().strip(), self.contact.text().strip()
+        errs = new.validate()
         if errs:
             message(self, "\n".join(errs), True)
             return
-        s.save()
+        try:
+            new.save()
+        except OSError as exc:
+            message(self, str(exc), True)
+            return
+        for f in fields(Settings):
+            setattr(s, f.name, getattr(new, f.name))
+        self.win.set_passphrase(self.pass_edit.text())
+        self.win.apply_appearance()           # language + theme take effect right now, no restart
         self.win.setup.refresh_badge()
-        message(self, t("ui.saved"))
+        self.saved.show()
+        QTimer.singleShot(2500, self.saved.hide)
 
 
 # ----------------------------------------------------------------- main window
+class LogoMark(QWidget):
+    """The app mark, painted (no image files): a hexagon with a Wi-Fi signal."""
+
+    def __init__(self, mode: str):
+        super().__init__()
+        self.mode = mode
+        self.setFixedSize(36, 36)
+
+    def set_mode(self, mode: str):
+        self.mode = mode
+        self.update()
+
+    def paintEvent(self, _event):
+        c = TOKENS[self.mode]
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(c["accent"]))
+        p.drawRoundedRect(QRectF(0, 0, 36, 36), 11, 11)
+        fg = QColor(c["accent_text"])
+        pen = QPen(fg)
+        pen.setWidthF(1.8)
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        path = QPainterPath()
+        pts = ((18, 6.5), (28, 12.3), (28, 23.7), (18, 29.5), (8, 23.7), (8, 12.3))
+        path.moveTo(*pts[0])
+        for x, y in pts[1:]:
+            path.lineTo(x, y)
+        path.closeSubpath()
+        p.drawPath(path)
+        for r in (4.5, 8.5):
+            p.drawArc(QRectF(18 - r, 22 - r, 2 * r, 2 * r), 50 * 16, 80 * 16)
+        p.setPen(Qt.NoPen)
+        p.setBrush(fg)
+        p.drawEllipse(QRectF(16.7, 20.7, 2.6, 2.6))
+        p.end()
+
+
 class MainWindow(QMainWindow):
-    def __init__(self, settings: Settings, runtime: Runtime, mode: str):
+    def __init__(self, settings: Settings, runtime: Runtime, mode: str, sys_dark: bool | None = None):
         super().__init__()
         self.settings, self.runtime, self.mode = settings, runtime, mode
+        self.sys_dark = (mode == "dark") if sys_dark is None else sys_dark
         self._keep: list = []
         self._passphrase = ""
         self.setWindowTitle(f"RouterForge {__version__}" + ("  [demo]" if runtime.demo else ""))
-        self.resize(1080, 720)
+        self.resize(1120, 740)
+        self.setMinimumSize(980, 640)
         root = QWidget()
         root.setObjectName("root")
         self.setCentralWidget(root)
@@ -720,34 +1192,67 @@ class MainWindow(QMainWindow):
         lay.setSpacing(0)
         side = QFrame()
         side.setObjectName("sidebar")
-        side.setFixedWidth(210)
+        side.setFixedWidth(224)
         sl = QVBoxLayout(side)
-        sl.setContentsMargins(0, 0, 0, 12)
+        sl.setContentsMargins(0, 0, 0, 14)
         sl.setSpacing(0)
-        sl.addWidget(label("RouterForge", "brand"))
+        brand = QHBoxLayout()
+        brand.setContentsMargins(20, 22, 16, 22)
+        brand.setSpacing(12)
+        self.logo = LogoMark(mode)
+        brand.addWidget(self.logo)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.addWidget(label("RouterForge", "brand", False))
+        names.addWidget(label(f"v{__version__}", "brandVer", False))
+        brand.addLayout(names)
+        brand.addStretch(1)
+        sl.addLayout(brand)
         self.stack = QStackedWidget()
         self.setup = SetupPage(self)
         self.maintenance = MaintenancePage(self)
         self.snapshots = SnapshotsPage(self)
         self.prefs = SettingsPage(self)
+        self.pages = [self.setup, self.maintenance, self.snapshots, self.prefs]
+        self.nav_keys = ["ui.setup", "ui.maint", "ui.snaps", "ui.settings"]
         group = QButtonGroup(self)
         group.setExclusive(True)
-        for i, (key, page) in enumerate((("ui.setup", self.setup), ("ui.maint", self.maintenance), ("ui.snaps", self.snapshots),
-                                         ("ui.settings", self.prefs))):
-            b = QPushButton(t(key))
+        self.nav = []
+        for i, page in enumerate(self.pages):
+            b = QPushButton()
             b.setObjectName("nav")
             b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
             group.addButton(b, i)
             sl.addWidget(b)
+            self.nav.append(b)
             self.stack.addWidget(page)
         group.button(0).setChecked(True)
         group.idClicked.connect(self.switch)
         sl.addStretch(1)
-        ver = label(f"v{__version__}", "muted")
-        ver.setContentsMargins(16, 0, 0, 0)
-        sl.addWidget(ver)
         lay.addWidget(side)
         lay.addWidget(self.stack, 1)
+        self._nav_text()
+
+    def _nav_text(self):
+        for b, key in zip(self.nav, self.nav_keys):
+            b.setText(t(key))
+
+    def retranslate(self):
+        self.setWindowTitle(f"RouterForge {__version__}" + ("  [demo]" if self.runtime.demo else ""))
+        self._nav_text()
+        for page in self.pages:
+            page.retranslate()
+
+    def apply_appearance(self):
+        """Apply language and theme from the settings to the running window (called after Save)."""
+        set_language(self.settings.lang)
+        self.mode = resolve(self.settings.theme, self.sys_dark)
+        app = QApplication.instance()
+        if app is not None:
+            apply_theme(app, self.mode)
+        self.logo.set_mode(self.mode)
+        self.retranslate()
 
     def switch(self, i: int):
         self.stack.setCurrentIndex(i)
@@ -769,10 +1274,11 @@ def main(demo: bool = False) -> int:
     settings = Settings.load()
     set_language(settings.lang)
     app = QApplication.instance() or QApplication(sys.argv[:1])
-    pal = app.palette().window().color().lightness()
-    mode = resolve(settings.theme, pal < 128)
-    app.setStyleSheet(qss(mode))
-    win = MainWindow(settings, Runtime(demo or "--demo" in sys.argv), mode)
+    sys_dark = app.palette().window().color().lightness() < 128   # read before our own style/palette are set
+    app.setStyle("Fusion")
+    mode = resolve(settings.theme, sys_dark)
+    apply_theme(app, mode)
+    win = MainWindow(settings, Runtime(demo or "--demo" in sys.argv), mode, sys_dark)
     win.show()
     return app.exec()
 

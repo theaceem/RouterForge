@@ -1,50 +1,136 @@
-"""Dark/light theme (Qt style sheets)."""
+"""Light/dark themes (Qt style sheet + palette). Switching is live: call apply_theme() again."""
 
 TOKENS = {
-    "dark": dict(bg="#14171c", panel="#1c2027", card="#222834", border="#2c3340", text="#e8ecf2", muted="#8b95a7",
-                 accent="#2dd4bf", accent_text="#06201c", danger="#f87171", warn="#fbbf24", ok="#34d399", input="#171b22"),
-    "light": dict(bg="#f4f6f9", panel="#ffffff", card="#ffffff", border="#dde2ea", text="#1b2230", muted="#667085",
-                  accent="#0d9488", accent_text="#ffffff", danger="#dc2626", warn="#b45309", ok="#059669", input="#f8fafc"),
+    "dark": dict(bg="#171d1a", panel="#1c2420", card="#202824", card2="#263029", border="#354139", text="#e8eee9",
+                 muted="#9ba9a0", accent="#75c5a1", accent_text="#0e2a1e", accent_soft="#293f35", accent_ink="#a9e2c6",
+                 danger="#ef8c81", danger_soft="#482d2b", warn="#e3b46d", warn_soft="#443727", ok="#75c5a1",
+                 input="#232c27", hover="#2a352f"),
+    "light": dict(bg="#f4f6f3", panel="#ffffff", card="#ffffff", card2="#f4f6f2", border="#e2e8e0", text="#202923",
+                  muted="#6f7b73", accent="#24765d", accent_text="#ffffff", accent_soft="#e7f2ec", accent_ink="#17563f",
+                  danger="#b64b42", danger_soft="#faecea", warn="#a76b20", warn_soft="#fbf2e4", ok="#24765d",
+                  input="#f7f8f5", hover="#eef3ee"),
 }
 
 
-def resolve(mode: str, palette_is_dark: bool) -> str:
-    return mode if mode in TOKENS else ("dark" if palette_is_dark else "light")
+def resolve(mode: str, system_is_dark: bool) -> str:
+    return mode if mode in TOKENS else ("dark" if system_is_dark else "light")
+
+
+def apply_theme(app, mode: str) -> None:
+    """Set the style sheet and a matching palette on the whole application (works at any time)."""
+    from PySide6.QtGui import QColor, QPalette
+    c = TOKENS[mode]
+    pal = QPalette()
+    for role, key in ((QPalette.Window, "bg"), (QPalette.Base, "input"), (QPalette.AlternateBase, "card2"),
+                      (QPalette.Button, "card"), (QPalette.Text, "text"), (QPalette.WindowText, "text"),
+                      (QPalette.ButtonText, "text"), (QPalette.ToolTipBase, "card"), (QPalette.ToolTipText, "text"),
+                      (QPalette.Highlight, "accent"), (QPalette.HighlightedText, "accent_text"),
+                      (QPalette.PlaceholderText, "muted")):
+        pal.setColor(role, QColor(c[key]))
+    app.setPalette(pal)
+    app.setStyleSheet(qss(mode))
 
 
 def qss(mode: str) -> str:
     c = TOKENS[mode]
     return f"""
-* {{ font-family: "Segoe UI", "Inter", "Noto Sans", sans-serif; font-size: 13px; }}
-QMainWindow, QWidget#root {{ background: {c['bg']}; color: {c['text']}; }}
+* {{ font-family: "Segoe UI", "Inter", "Noto Sans", "Helvetica Neue", sans-serif; font-size: 13px; }}
+QMainWindow, QWidget#root, QDialog {{ background: {c['bg']}; }}
 QWidget {{ color: {c['text']}; }}
+QLabel {{ background: transparent; }}
+QToolTip {{ background: {c['card']}; color: {c['text']}; border: 1px solid {c['border']}; padding: 4px 6px; }}
+QMessageBox {{ background: {c['card']}; }}
+
+/* ---- sidebar ---- */
 QFrame#sidebar {{ background: {c['panel']}; border-right: 1px solid {c['border']}; }}
-QLabel#brand {{ font-size: 17px; font-weight: 700; padding: 18px 16px 10px 16px; }}
-QPushButton#nav {{ text-align: left; padding: 10px 16px; border: none; border-radius: 8px; margin: 2px 10px; background: transparent; color: {c['muted']}; }}
-QPushButton#nav:hover {{ background: {c['card']}; color: {c['text']}; }}
-QPushButton#nav:checked {{ background: {c['card']}; color: {c['accent']}; font-weight: 600; }}
-QFrame#card {{ background: {c['card']}; border: 1px solid {c['border']}; border-radius: 12px; }}
-QLabel#h1 {{ font-size: 20px; font-weight: 700; }}
-QLabel#h2 {{ font-size: 14px; font-weight: 600; }}
-QLabel#muted {{ color: {c['muted']}; }}
-QLabel#badge {{ background: {c['warn']}; color: #1b1300; border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 600; }}
-QLineEdit, QPlainTextEdit, QComboBox, QListWidget, QTableWidget {{ background: {c['input']}; border: 1px solid {c['border']}; border-radius: 8px; padding: 7px 9px; selection-background-color: {c['accent']}; selection-color: {c['accent_text']}; }}
+QLabel#brand {{ font-size: 16px; font-weight: 700; }}
+QLabel#brandVer {{ font-size: 11px; color: {c['muted']}; }}
+QPushButton#nav {{ text-align: left; padding: 10px 14px; border: none; border-radius: 10px; margin: 2px 12px;
+                   background: transparent; color: {c['muted']}; font-weight: 600; }}
+QPushButton#nav:hover {{ background: {c['hover']}; color: {c['text']}; }}
+QPushButton#nav:checked {{ background: {c['accent_soft']}; color: {c['accent_ink']}; }}
+
+/* ---- text ---- */
+QLabel#h1 {{ font-size: 25px; font-weight: 750; }}
+QLabel#h2 {{ font-size: 15px; font-weight: 700; }}
+QLabel#subtitle {{ color: {c['muted']}; font-size: 13px; }}
+QLabel#muted {{ color: {c['muted']}; font-size: 12px; font-weight: 600; }}
+QLabel#helper {{ color: {c['muted']}; font-size: 11px; }}
+QLabel#sectionTitle {{ font-size: 14px; font-weight: 700; }}
+QLabel#bannerTitle {{ font-size: 17px; font-weight: 750; }}
+QLabel#kvValue {{ font-size: 14px; font-weight: 650; }}
+
+/* ---- cards / banners / pills ---- */
+QFrame#card {{ background: {c['card']}; border: 1px solid {c['border']}; border-radius: 14px; }}
+QFrame#hline {{ background: {c['border']}; max-height: 1px; min-height: 1px; border: none; }}
+QFrame#banner {{ border-radius: 12px; border: none; background: {c['card2']}; }}
+QFrame#banner[tone="ok"] {{ background: {c['accent_soft']}; }}
+QFrame#banner[tone="warn"] {{ background: {c['warn_soft']}; }}
+QFrame#banner[tone="fail"] {{ background: {c['danger_soft']}; }}
+QLabel#bannerTitle[tone="ok"] {{ color: {c['accent_ink']}; }}
+QLabel#bannerTitle[tone="warn"] {{ color: {c['warn']}; }}
+QLabel#bannerTitle[tone="fail"] {{ color: {c['danger']}; }}
+QLabel#pill {{ background: {c['card2']}; color: {c['muted']}; border-radius: 7px; padding: 3px 9px; font-size: 11px; font-weight: 700; }}
+QLabel#pill[tone="ok"] {{ background: {c['accent_soft']}; color: {c['accent_ink']}; }}
+QLabel#pill[tone="run"] {{ background: {c['accent']}; color: {c['accent_text']}; }}
+QLabel#pill[tone="warn"] {{ background: {c['warn_soft']}; color: {c['warn']}; }}
+QLabel#pill[tone="fail"] {{ background: {c['danger_soft']}; color: {c['danger']}; }}
+
+/* ---- steps ---- */
+QFrame#stepRow {{ border: none; border-bottom: 1px solid {c['border']}; background: transparent; }}
+QLabel#stepMark {{ border-radius: 11px; background: {c['card2']}; color: {c['muted']}; font-size: 11px; font-weight: 800;
+                   border: 1px solid {c['border']}; }}
+QLabel#stepMark[state="run"] {{ background: {c['accent']}; color: {c['accent_text']}; border: none; }}
+QLabel#stepMark[state="done"] {{ background: {c['accent_soft']}; color: {c['accent']}; border: none; }}
+QLabel#stepMark[state="fail"] {{ background: {c['danger_soft']}; color: {c['danger']}; border: none; }}
+QLabel#stepName {{ font-weight: 600; color: {c['muted']}; }}
+QLabel#stepName[state="run"], QLabel#stepName[state="done"], QLabel#stepName[state="fail"] {{ color: {c['text']}; }}
+QLabel#stepSub {{ color: {c['muted']}; font-size: 11px; }}
+QLabel#stepTime {{ color: {c['muted']}; font-size: 11px; }}
+QProgressBar#progress {{ background: {c['card2']}; border: none; border-radius: 3px; min-height: 6px; max-height: 6px; }}
+QProgressBar#progress::chunk {{ background: {c['accent']}; border-radius: 3px; }}
+
+/* ---- inputs ---- */
+QLineEdit, QPlainTextEdit, QComboBox, QListWidget, QTableWidget {{ background: {c['input']}; border: 1px solid {c['border']};
+        border-radius: 9px; padding: 8px 10px; selection-background-color: {c['accent']}; selection-color: {c['accent_text']}; }}
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{ border: 1px solid {c['accent']}; }}
-QComboBox QAbstractItemView {{ background: {c['card']}; border: 1px solid {c['border']}; selection-background-color: {c['accent']}; selection-color: {c['accent_text']}; }}
-QPushButton {{ background: {c['card']}; border: 1px solid {c['border']}; border-radius: 8px; padding: 8px 16px; }}
-QPushButton:hover {{ border-color: {c['accent']}; }}
-QPushButton:disabled {{ color: {c['muted']}; }}
-QPushButton#primary {{ background: {c['accent']}; color: {c['accent_text']}; border: none; font-weight: 700; padding: 10px 22px; }}
+QLineEdit:disabled, QComboBox:disabled {{ color: {c['muted']}; }}
+QComboBox {{ padding: 7px 10px; }}
+QComboBox QAbstractItemView {{ background: {c['card']}; border: 1px solid {c['border']}; padding: 4px;
+        selection-background-color: {c['accent_soft']}; selection-color: {c['accent_ink']}; outline: none; }}
+QCheckBox {{ spacing: 9px; }}
+
+/* ---- buttons ---- */
+QPushButton {{ background: {c['card']}; border: 1px solid {c['border']}; border-radius: 9px; padding: 8px 16px; font-weight: 600; }}
+QPushButton:hover {{ border-color: {c['accent']}; background: {c['hover']}; }}
+QPushButton:disabled {{ color: {c['muted']}; background: {c['card2']}; border-color: {c['border']}; }}
+QPushButton#primary {{ background: {c['accent']}; color: {c['accent_text']}; border: none; font-weight: 750; padding: 10px 26px; }}
 QPushButton#primary:hover {{ background: {c['accent']}; }}
 QPushButton#primary:disabled {{ background: {c['border']}; color: {c['muted']}; }}
-QPushButton#danger {{ color: {c['danger']}; }}
-QPushButton#link {{ border: none; background: transparent; color: {c['accent']}; padding: 4px 0; text-align: left; }}
-QListWidget#steps {{ border: none; background: transparent; }}
-QListWidget#steps::item {{ padding: 7px 4px; }}
-QPlainTextEdit#log {{ font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 12px; }}
-QHeaderView::section {{ background: {c['panel']}; border: none; padding: 6px; color: {c['muted']}; }}
-QCheckBox {{ spacing: 8px; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; }}
-QScrollBar::handle:vertical {{ background: {c['border']}; border-radius: 5px; min-height: 30px; }}
-QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
+QPushButton#danger {{ color: {c['danger']}; border-color: {c['danger']}; background: transparent; }}
+QPushButton#danger:hover {{ background: {c['danger_soft']}; }}
+QPushButton#danger:disabled {{ color: {c['muted']}; border-color: {c['border']}; background: transparent; }}
+QPushButton#link {{ border: none; background: transparent; color: {c['accent']}; padding: 4px 0; text-align: left; font-weight: 650; }}
+QPushButton#link:hover {{ background: transparent; color: {c['accent_ink']}; }}
+QPushButton#tile {{ text-align: left; padding: 0; border-radius: 12px; background: {c['card']}; }}
+QPushButton#tile:hover {{ border-color: {c['accent']}; background: {c['hover']}; }}
+QPushButton#tile:disabled {{ background: {c['card2']}; }}
+QLabel#tileTitle {{ font-size: 14px; font-weight: 700; }}
+QLabel#tileDesc {{ color: {c['muted']}; font-size: 12px; }}
+QPushButton#tile:disabled QLabel {{ color: {c['muted']}; }}
+
+/* ---- log / table / scroll ---- */
+QPlainTextEdit#log {{ font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 12px; color: {c['muted']}; }}
+QTableWidget {{ padding: 4px; gridline-color: {c['border']}; alternate-background-color: {c['card2']}; }}
+QTableWidget::item {{ padding: 8px 6px; border: none; }}
+QTableWidget::item:selected {{ background: {c['accent_soft']}; color: {c['accent_ink']}; }}
+QHeaderView::section {{ background: transparent; border: none; border-bottom: 1px solid {c['border']}; padding: 8px 6px;
+        color: {c['muted']}; font-weight: 700; }}
+QScrollArea#flat {{ background: transparent; border: none; }}
+QScrollArea#flat > QWidget > QWidget {{ background: transparent; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar::handle:vertical {{ background: {c['border']}; border-radius: 4px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: {c['muted']}; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
+QScrollBar:horizontal {{ height: 0; }}
 """

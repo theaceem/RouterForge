@@ -20,6 +20,7 @@ class VpnSpec:
     release: str = ""            # OpenWrt release
     hwid: str = ""                # stable per-router id for panels that limit devices
     fresh: bool = False           # first setup: remove foreign connection sections first
+    exclusion_section: str = ""   # maintenance: name of the router's existing bypass section (replaces the template's)
 
 
 @dataclass
@@ -125,8 +126,24 @@ pidof {self.process} >/dev/null 2>&1 && echo "SERVICE=1" || echo "SERVICE=0"
         """(uci section, option, format) of the exclusion list, format: space|lines|list."""
         raise NotImplementedError
 
-    def get_domains_script(self) -> str:
+    # Which section carries the exclusion list. Podkop / templates: a fixed one (domains_location).
+    # Forkop overrides sections_script / pick_exclusion_section to look at the router instead.
+    def sections_script(self) -> str:
+        return ""                    # empty = the section is fixed, nothing to discover
+
+    def parse_sections(self, out: str) -> list:
+        return []
+
+    def pick_exclusion_section(self, sections: list):
+        """-> (section name | None, exists). None = use domains_location()'s own section."""
+        return None, True
+
+    def create_section_script(self, name: str) -> str:
+        return ""
+
+    def get_domains_script(self, section: str | None = None) -> str:
         sec, opt, _ = self.domains_location()
+        sec = section or sec
         return PRELUDE + f'echo "DOMAINS_BEGIN"\nuci -q get {self.package}.{sec}.{opt}\necho "DOMAINS_END"\n'
 
     def parse_domains(self, out: str) -> list:
@@ -135,12 +152,14 @@ pidof {self.process} >/dev/null 2>&1 && echo "SERVICE=1" || echo "SERVICE=0"
         items = body.split() if fmt in ("space", "list") else body.splitlines()
         return [x.strip() for x in items if x.strip() and not x.strip().startswith("#")]
 
-    def set_domains_script(self, domains: list) -> str:
+    def set_domains_script(self, domains: list, section: str | None = None, create: bool = False) -> str:
         sec, opt, fmt = self.domains_location()
+        sec = section or sec
         ref = f"{self.package}.{sec}.{opt}"
         if fmt == "list":
             body = f"uci -q delete {ref}\n" + "".join(f"uci add_list {ref}={sh_quote(d)}\n" for d in domains)
         else:
             sep = " " if fmt == "space" else "\n"
             body = f"uci set {ref}={sh_quote(sep.join(domains))}\n"
-        return PRELUDE + body + f"uci commit {self.package}\necho DOMAINS_COMMITTED\n"
+        pre = self.create_section_script(sec) if create else ""
+        return PRELUDE + pre + body + f"uci commit {self.package}\necho DOMAINS_COMMITTED\n"

@@ -6,6 +6,7 @@ from ..settings import DATA, Settings
 from . import uci_template as U
 from .base import Backend, Check, VpnSpec
 from ..devices import PRELUDE
+from ..util import sh_quote
 
 
 class ForkopBackend(Backend):
@@ -14,6 +15,11 @@ class ForkopBackend(Backend):
     INSTALL = "https://raw.githubusercontent.com/ushan0v/forkop/{ref}/install.sh"
     MERGE_SECTIONS = ("settings",)        # package-wide settings: set our options, keep the rest
     OWNED_TYPES = ("section", "subscription_url")
+    # Exclusion lists live in a "bypass" section (the second section: 1st = connection, 2nd = bypass).
+    BYPASS_ACTIONS = ("exclusion", "bypass")   # `action` values that mean "bypass the VPN"
+    BYPASS_ACTION = "exclusion"                  # value written into a newly created bypass section
+    NEW_SECTION = "section_2"                    # uci name of that section (uci names have no spaces)
+    NEW_SECTION_LABEL = "Section 2"              # the name shown in LuCI
 
     def __init__(self, settings: Settings | None = None):
         self.settings = settings or Settings()
@@ -41,6 +47,11 @@ class ForkopBackend(Backend):
         sections = U.parse_uci(text)
         if not sections:
             raise StageError("The Forkop template is empty or unreadable", str(self.template_path(spec.kind)))
+        if spec.exclusion_section:     # the router already has a bypass section: write the list there, no duplicate
+            tpl_sec = self.domains_location()[0]
+            for sec in sections:
+                if sec.name == tpl_sec:
+                    sec.name = spec.exclusion_section
         subs = {"@@SUBSCRIPTION@@": spec.subscription, "@@LINK@@": spec.link, "@@LAN_NET@@": spec.lan_net,
                 "@@MODEL@@": spec.model or "OpenWrt router", "@@RELEASE@@": spec.release or "OpenWrt",
                 "@@HWID@@": spec.hwid or "0000-0000-0000-0000",
@@ -72,6 +83,43 @@ class ForkopBackend(Backend):
                     if val == "@@DOMAINS_LIST@@":
                         return s.name, key, "list"
         raise StageError("The Forkop template has no domain-list placeholder")
+
+    # ---- where the exclusion list lives on a router that is already set up -------------------
+    def sections_script(self) -> str:
+        sed = f"-e 's/^{self.package}\\.\\([^.=]*\\)=section$/\\1/p'"
+        return (PRELUDE + "set -f\n"
+                f"for s in $(uci -q show {self.package} 2>/dev/null | sed -n {sed}); do\n"
+                f'  echo "SECTION $s|$(uci -q get {self.package}.$s.action)"\n'
+                "done\n")
+
+    def parse_sections(self, out: str) -> list:
+        """-> [(name, action)] in config order."""
+        res = []
+        for line in out.splitlines():
+            if line.startswith("SECTION "):
+                name, _, action = line[8:].partition("|")
+                res.append((name.strip(), action.strip()))
+        return res
+
+    def pick_exclusion_section(self, sections: list):
+        """Connection + bypass already there -> the bypass one carries the exclusions.
+        Only connection section(s) -> a new bypass section ('Section 2') has to be created."""
+        for name, action in sections:
+            if action in self.BYPASS_ACTIONS:
+                return name, True
+        taken = {n for n, _ in sections}
+        name, i = self.NEW_SECTION, 2
+        while name in taken:
+            i += 1
+            name = f"section_{i}"
+        return name, False
+
+    def create_section_script(self, name: str) -> str:
+        ref = f"{self.package}.{name}"
+        return (f"uci set {ref}='section'\n"
+                f"uci set {ref}.label={sh_quote(self.NEW_SECTION_LABEL)}\n"
+                f"uci set {ref}.enabled='1'\n"
+                f"uci set {ref}.action={sh_quote(self.BYPASS_ACTION)}\n")
 
     def verify(self, kv: dict, expected: dict, spec: VpnSpec) -> list:
         return super().verify(kv, expected, spec)

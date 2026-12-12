@@ -106,13 +106,15 @@ class Session:
         b = self.need_backend()
         src = links.resolve_source(source_text)
         kind, link = ("link", picked_link or src.value) if (picked_link or src.kind == "link") else ("subscription", "")
+        target, exists = self._exclusion_target()
         domains = self.get_domains() or exclusions.build_list(self.s, custom_exclusions)
         host = links.parse_link(link).host if link else src.host
         if host and host not in domains and not host.replace(".", "").isdigit():
             domains.append(host)
         spec = VpnSpec(kind, link, src.value if kind == "subscription" else "", self.s.lan_net, domains, host,
                        model=self.info.get("MODEL", ""), release=self.info.get("RELEASE", ""),
-                       hwid=make_hwid(self.info.get("MAC", ""), self.info.get("BOARD", "")))
+                       hwid=make_hwid(self.info.get("MAC", ""), self.info.get("BOARD", "")),
+                       exclusion_section=target if exists and target else "")
         script, expected = b.configure(spec)
         with self.change("set-vpn"):
             if "VPN_COMMITTED" not in self.tr.run(script, timeout=60)[1]:
@@ -128,14 +130,40 @@ class Session:
         from .backends.base import cfg_label, want_hash
         return [k for k, v in expected.items() if kv.get(cfg_label(k)) != want_hash(v)]
 
-    def get_domains(self) -> list:
+    def _exclusion_target(self):
+        """Which section carries the exclusion list on THIS router -> (name | None, exists).
+        Connection + bypass sections already there -> the bypass one. Only connection -> a new
+        'Section 2' set to bypass has to be created. None = the backend's fixed section (Podkop)."""
         b = self.need_backend()
-        return b.parse_domains(self.tr.run(b.get_domains_script(), timeout=30)[1])
+        script = b.sections_script()
+        if not script:
+            return None, True
+        return b.pick_exclusion_section(b.parse_sections(self.tr.run(script, timeout=30)[1]))
+
+    def _read_domains(self, target, exists) -> list:
+        b = self.need_backend()
+        if not exists:
+            return []                      # no bypass section yet, so nothing is excluded
+        return b.parse_domains(self.tr.run(b.get_domains_script(target), timeout=30)[1])
+
+    def get_domains(self) -> list:
+        return self._read_domains(*self._exclusion_target())
+
+    def exclusion_state(self) -> dict:
+        """For the GUI dialog: the list, the section it lives in, and whether that section is yet to be created."""
+        b = self.need_backend()
+        target, exists = self._exclusion_target()
+        return {"domains": self._read_domains(target, exists), "section": target or b.domains_location()[0],
+                "exists": exists, "label": getattr(b, "NEW_SECTION_LABEL", "")}
 
     def set_exclusions(self, domains: list):
         b = self.need_backend()
+        target, exists = self._exclusion_target()
+        if not exists:
+            self.log(f"   + no bypass section found, creating '{b.NEW_SECTION_LABEL}' ({target}) set to bypass")
         with self.change("set-exclusions"):
-            if "DOMAINS_COMMITTED" not in self.tr.run(b.set_domains_script(domains), timeout=60)[1]:
+            script = b.set_domains_script(domains, target, create=not exists)
+            if "DOMAINS_COMMITTED" not in self.tr.run(script, timeout=60)[1]:
                 raise StageError(t("vpn.write_fail"))
             self._apply_checked()
             if sorted(self.get_domains()) != sorted(domains):
