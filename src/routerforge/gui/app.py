@@ -394,7 +394,10 @@ class SetupPage(Page):
         super().__init__()
         self.win = win
         self.worker = None
-        self.servers: list = []\n        self.server_page = 0\n        self.server_page_size = 50\n        self.server_filter = ""
+        self.servers: list = []
+        self.server_page = 0
+        self.server_page_size = 50
+        self.server_filter = ""
         self.t_start = 0.0
         self.stage_started: dict = {}
         self.report_dir = ""
