@@ -23,7 +23,7 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup --yes --no-progress
-          $env:PATH += ";${env:ProgramFiles(x86)}\\Inno Setup 6"
+          $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
           $version = "${{ github.ref_name }}".TrimStart('v')
           iscc "/DAppVersion=$version" packaging/installer.iss
       - uses: actions/upload-artifact@v4
