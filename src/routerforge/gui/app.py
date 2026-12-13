@@ -370,18 +370,57 @@ class DashboardPage(Page):
             search = QLineEdit()
             search.setPlaceholderText("Search / Поиск")
             servers = QListWidget()
+            from ..settings import config_dir
+            import json
+            favorites_path = config_dir() / "server-favorites.json"
+            try:
+                saved = json.loads(favorites_path.read_text(encoding="utf-8"))
+                if not isinstance(saved, dict):
+                    saved = {}
+            except (OSError, ValueError):
+                saved = {}
+            favorite = QPushButton("★ / ☆")
+            only_favorites = QCheckBox("Избранное" if self.win.settings.lang == "ru" else "Favorites")
+            def key():
+                return json.dumps([rid, group.currentText()], ensure_ascii=False)
+            def favorites():
+                value = saved.get(key(), [])
+                return set(value) if isinstance(value, list) else set()
             def populate():
+                previous = servers.currentItem()
+                selected = previous.data(Qt.UserRole) if previous else None
                 servers.clear()
                 data = groups[group.currentText()]
-                for name in data["members"]:
-                    if search.text().casefold() in name.casefold():
-                        item = QListWidgetItem(name)
-                        servers.addItem(item)
-                        if name == data["current"]:
-                            servers.setCurrentItem(item)
-            group.currentTextChanged.connect(populate)
+                stars = favorites()
+                for name in sorted(data["members"], key=lambda n: (n not in stars, n.casefold())):
+                    if search.text().casefold() not in name.casefold() or (only_favorites.isChecked() and name not in stars):
+                        continue
+                    item = QListWidgetItem(("★ " if name in stars else "") + name)
+                    item.setData(Qt.UserRole, name)
+                    servers.addItem(item)
+                    if name == (selected or data["current"]):
+                        servers.setCurrentItem(item)
+            def toggle_favorite():
+                item = servers.currentItem()
+                if not item:
+                    return
+                name = item.data(Qt.UserRole)
+                stars = favorites()
+                stars.symmetric_difference_update({name})
+                saved[key()] = sorted(stars)
+                try:
+                    favorites_path.parent.mkdir(parents=True, exist_ok=True)
+                    temp = favorites_path.with_suffix(".tmp")
+                    temp.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+                    temp.replace(favorites_path)
+                except OSError as exc:
+                    message(dlg, str(exc), True)
+                populate()
+            favorite.clicked.connect(toggle_favorite)
+            only_favorites.toggled.connect(populate)
+            group.currentTextChanged.connect(lambda: (servers.clear(), populate()))
             search.textChanged.connect(populate)
-            for widget in (group, search, servers):
+            for widget in (group, search, only_favorites, servers, favorite):
                 layout.addWidget(widget)
             buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
             buttons.accepted.connect(dlg.accept)
@@ -391,7 +430,7 @@ class DashboardPage(Page):
             dlg.resize(600, 450)
             if not dlg.exec() or not servers.currentItem():
                 return
-            selected_group, selected_name = group.currentText(), servers.currentItem().text()
+            selected_group, selected_name = group.currentText(), servers.currentItem().data(Qt.UserRole)
             self.change_btn.setEnabled(False)
             def switch():
                 with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
