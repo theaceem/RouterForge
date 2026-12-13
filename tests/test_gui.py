@@ -52,12 +52,12 @@ class GuiLiveSettings(unittest.TestCase):
         s = Settings(data_dir=tempfile.mkdtemp(), language="en", theme="dark")
         win = MainWindow(s, Runtime(demo=True), "dark")
         try:
-            self.assertEqual(win.nav[0].text(), "Setup")
+            self.assertEqual(win.nav[1].text(), "Setup")
             win.prefs.lang.setCurrentIndex(win.prefs.lang.findData("ru"))
             win.prefs.theme.setCurrentIndex(win.prefs.theme.findData("light"))
             with mock.patch.object(Settings, "save", lambda self, path=None: None):
                 win.prefs.save()
-            self.assertEqual(win.nav[0].text(), "Настройка")
+            self.assertEqual(win.nav[1].text(), "Настройка")
             self.assertEqual(win.setup.start.text(), "Старт")
             self.assertEqual(win.mode, "light")
             self.assertEqual((s.language, s.theme), ("ru", "light"))
