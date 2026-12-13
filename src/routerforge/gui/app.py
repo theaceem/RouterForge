@@ -1277,6 +1277,9 @@ class SettingsPage(Page):
         self.preset.addItem("-", "")
         for p in exclusions.list_presets(s):
             self.preset.addItem(p, p)
+        self.sub_update = QComboBox()
+        for value in ("15m", "30m", "1h", "3h", "6h", "12h", "24h"):
+            self.sub_update.addItem(value, value)
         self.backend = QComboBox()
         self.backend.addItem("Forkop", "forkop")
         self.backend.addItem("Podkop (legacy)", "podkop")
@@ -1311,7 +1314,7 @@ class SettingsPage(Page):
 
         grid_card("ui.sec_interface", (("ui.language", self.lang), ("ui.theme", self.theme)))
         grid_card("ui.sec_router", (("ui.country", self.country), ("ui.timezone", self.tz), ("ui.lan", self.lan),
-                                    ("ui.backend", self.backend), ("ui.preset", self.preset)))
+                                    ("ui.backend", self.backend), ("ui.preset", self.preset), ("ui.sub_update", self.sub_update)))
         sec = grid_card("ui.sec_security", ())
         sec.addWidget(self.encrypt)
         sec.addWidget(self.pass_edit)
@@ -1355,6 +1358,7 @@ class SettingsPage(Page):
         self.tz.setCurrentText(s.timezone)
         self._select(self.preset, s.exclusion_preset)
         self._select(self.backend, s.backend)
+        self._select(self.sub_update, s.subscription_update_interval)
         self.encrypt.setChecked(s.encrypt_secrets)
         self.pass_edit.setVisible(s.encrypt_secrets)
 
@@ -1371,6 +1375,7 @@ class SettingsPage(Page):
         new.language, new.theme = self.lang.currentData(), self.theme.currentData()
         new.country, new.timezone = self.country.currentData(), self.tz.currentText()
         new.exclusion_preset, new.backend = self.preset.currentData(), self.backend.currentData()
+        new.subscription_update_interval = self.sub_update.currentData()
         new.lan_ip, new.encrypt_secrets = self.lan.text().strip(), self.encrypt.isChecked()
         new.brand_name, new.brand_contact = self.brand.text().strip(), self.contact.text().strip()
         errs = new.validate()
