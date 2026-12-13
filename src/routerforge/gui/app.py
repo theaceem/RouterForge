@@ -614,6 +614,17 @@ class SetupPage(Page):
         self.bind(self._adv_text)
         l3.addWidget(self.adv)
         il.addWidget(c3)
+        handout, hl = card()
+        hl.addWidget(self.title("ui.sec_handout"))
+        self.brand = QLineEdit(win.settings.brand_name)
+        self.contact = QLineEdit(win.settings.brand_contact)
+        hl.addWidget(self.field("ui.brand", self.brand))
+        hl.addWidget(self.field("ui.contact", self.contact))
+        save_handout = QPushButton()
+        self.txt(save_handout, "ui.save")
+        save_handout.clicked.connect(self.save_handout)
+        hl.addWidget(save_handout)
+        il.addWidget(handout)
         il.addStretch(1)
         left.addWidget(flat_scroll(inner), 1)
 
@@ -795,7 +806,26 @@ class SetupPage(Page):
         worker.start()
 
     # ---- run
+    def save_handout(self):
+        from dataclasses import replace
+        settings = self.win.settings
+        new = replace(settings, brand_name=self.brand.text().strip(),
+                      brand_contact=self.contact.text().strip())
+        errors = new.validate()
+        if errors:
+            message(self, "\n".join(errors), True)
+            return False
+        try:
+            new.save()
+        except OSError as exc:
+            message(self, str(exc), True)
+            return False
+        settings.brand_name, settings.brand_contact = new.brand_name, new.brand_contact
+        return True
+
     def start_job(self):
+        if not self.save_handout():
+            return
         picked = self.server.currentData() or ""
         p = JobParams(source=self.source.toPlainText().strip(), server_mode="manual" if picked else "auto", picked_link=picked,
                       ssid=self.ssid.text().strip(), wifi_password=self.wpw.text(), root_password=self.rootpw.text(),
@@ -1352,8 +1382,6 @@ class SettingsPage(Page):
         self.pass_edit.setEchoMode(QLineEdit.Password)
         self.txt(self.pass_edit, "ui.passphrase", "setPlaceholderText")
         self.encrypt.toggled.connect(self.pass_edit.setVisible)
-        self.brand = QLineEdit(s.brand_name)
-        self.contact = QLineEdit(s.brand_contact)
 
         inner = QWidget()
         il = QVBoxLayout(inner)
@@ -1381,7 +1409,6 @@ class SettingsPage(Page):
         sec = grid_card("ui.sec_security", ())
         sec.addWidget(self.encrypt)
         sec.addWidget(self.pass_edit)
-        grid_card("ui.sec_handout", (("ui.brand", self.brand), ("ui.contact", self.contact)))
         il.addStretch(1)
         root.addWidget(flat_scroll(inner), 1)
 
@@ -1448,7 +1475,6 @@ class SettingsPage(Page):
         new.subscription_update_interval = self.sub_update.currentData()
         new.dashboard_refresh_interval = self.dashboard_refresh.currentData()
         new.lan_ip, new.encrypt_secrets = self.lan.text().strip(), self.encrypt.isChecked()
-        new.brand_name, new.brand_contact = self.brand.text().strip(), self.contact.text().strip()
         errs = new.validate()
         if errs:
             message(self, "\n".join(errs), True)
