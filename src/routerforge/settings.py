@@ -55,6 +55,7 @@ class Settings:
     lan_ip: str = "192.168.50.1"
     lan_prefix: int = 24
     install_ref: str = "main"         # git ref of the backend installer (pin a tag for reproducibility)
+    subscription_update_interval: str = "1h"  # Forkop native subscription refresh interval
     openwrt_version: str = ""         # "" = latest stable from downloads.openwrt.org
     encrypt_secrets: bool = False
     random_root_password: bool = True
