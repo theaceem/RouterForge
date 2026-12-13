@@ -43,6 +43,8 @@ UI = {
  "ui.result_warn": ("Done with notes", "Готово, есть замечания"),
  "ui.result_fail": ("Stopped", "Остановлено"),
  "ui.connect": ("Connect", "Подключиться"),
+ "ui.change_from_router": ("Change server from router", "Сменить сервер с роутера"),
+ "ui.need_connect_first": ("Connect to the router first.", "Сначала подключитесь к роутеру."),
  "ui.status": ("Status", "Состояние"),
  "ui.change_vpn": ("Change subscription / server", "Сменить подписку / сервер"),
  "ui.exclusions": ("Exclusion list", "Список исключений"),
