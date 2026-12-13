@@ -118,6 +118,20 @@ class Session:
                 if isinstance(p, dict) and str(p.get("type", "")).lower() == "selector"
                 and isinstance(p.get("all"), list) and p["all"]}
 
+    def server_delay(self, name: str, timeout_ms: int = 3000) -> int | None:
+        """Measure a proxy through Clash; unavailable proxies have no delay."""
+        if not 100 <= timeout_ms <= 10000:
+            raise ValueError("Invalid delay timeout")
+        path = ("/proxies/" + quote(name, safe="") + "/delay?timeout="
+                + str(timeout_ms) + "&url="
+                + quote("https://www.gstatic.com/generate_204", safe=""))
+        try:
+            result = self.clash_request("GET", path)
+        except StageError:
+            return None
+        delay = result.get("delay") if isinstance(result, dict) else None
+        return delay if type(delay) is int and delay >= 0 else None
+
     def select_server(self, group, name):
         groups = self.server_groups()
         if group not in groups or name not in groups[group]["members"]:
