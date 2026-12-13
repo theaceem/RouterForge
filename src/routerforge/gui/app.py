@@ -454,6 +454,7 @@ class DashboardPage(Page):
                 if not names:
                     return
                 ping.setEnabled(False)
+                buttons.button(QDialogButtonBox.Ok).setEnabled(False)
                 def measure(name):
                     with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
                         if session.host != host or session.rid != rid:
@@ -464,14 +465,20 @@ class DashboardPage(Page):
                         return dict(zip(names, pool.map(measure, names)))
                 def completed(values):
                     delays.update({(group_name, n): v for n, v in values.items()})
+                    if not dlg.isVisible():
+                        return
                     ping.setEnabled(True)
+                    buttons.button(QDialogButtonBox.Ok).setEnabled(True)
                     populate()
                 def ping_failed(err):
+                    if not dlg.isVisible():
+                        return
                     ping.setEnabled(True)
+                    buttons.button(QDialogButtonBox.Ok).setEnabled(True)
                     message(dlg, err, True)
                 task = CallWorker(job)
-                task.done.connect(completed)
-                task.failed.connect(ping_failed)
+                task.done.connect(completed, Qt.QueuedConnection)
+                task.failed.connect(ping_failed, Qt.QueuedConnection)
                 self.win.keep(task)
                 task.start()
             ping.clicked.connect(ping_page)
