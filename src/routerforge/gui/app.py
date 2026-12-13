@@ -206,6 +206,10 @@ class DashboardPage(Page):
     def __init__(self, win: "MainWindow"):
         super().__init__()
         self.win = win
+        self._refreshing = False
+        self._connected = False
+        self.refresh_timer = QTimer(self)
+        self.refresh_timer.timeout.connect(self.refresh)
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 24)
         root.setSpacing(16)
@@ -222,7 +226,7 @@ class DashboardPage(Page):
         self.maint_btn.clicked.connect(lambda: self.win.switch(2))
         self.diag_btn = QPushButton()
         self.txt(self.diag_btn, "ui.diagnostics")
-        self.diag_btn.clicked.connect(lambda: self.win.switch(3))
+        self.diag_btn.clicked.connect(lambda: self.win.switch(5))
         row.addWidget(self.setup_btn)
         row.addWidget(self.maint_btn)
         row.addWidget(self.diag_btn)
@@ -253,14 +257,29 @@ class DashboardPage(Page):
         root.addWidget(c2)
         root.addStretch(1)
 
+    def apply_refresh_interval(self):
+        values = {"off": 0, "15s": 15000, "30s": 30000, "1m": 60000, "5m": 300000}
+        interval = values.get(self.win.settings.dashboard_refresh_interval, 0)
+        if interval and self._connected:
+            self.refresh_timer.start(interval)
+        else:
+            self.refresh_timer.stop()
+
     def refresh(self):
         host, password = self.host.text().strip(), self.pw.text()
+        if not host and not password:
+            return
+        if self._refreshing:
+            return
+        self._refreshing = True
         self.refresh_btn.setEnabled(False)
         def job():
             with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
                 return session.status()
         worker = CallWorker(job)
         def done(st):
+            self._refreshing = False
+            self._connected = True
             self.refresh_btn.setEnabled(True)
             self.router_state.setText(" · ".join([
                 str(st.get("model") or st.get("board") or "—"),
@@ -269,10 +288,12 @@ class DashboardPage(Page):
                 str(st.get("backend") or "—"),
                 t("ui.svc_on" if st.get("service_running") else "ui.svc_off") if st.get("backend") else "—",
             ]))
+            self.apply_refresh_interval()
             for page in (self.win.maintenance, self.win.diagnostics):
                 page.host.setText(st.get("host") or host)
                 page.pw.setText(password)
         def failed(err):
+            self._refreshing = False
             self.refresh_btn.setEnabled(True)
             self.router_state.setText(err)
         worker.done.connect(done)
@@ -1326,6 +1347,9 @@ class SettingsPage(Page):
         self.sub_update = QComboBox()
         for value in ("15m", "30m", "1h", "3h", "6h", "12h", "24h"):
             self.sub_update.addItem(value, value)
+        self.dashboard_refresh = QComboBox()
+        for value in ("off", "15s", "30s", "1m", "5m"):
+            self.dashboard_refresh.addItem(value, value)
         self.backend = QComboBox()
         self.backend.addItem("Forkop", "forkop")
         self.backend.addItem("Podkop (legacy)", "podkop")
@@ -1360,7 +1384,7 @@ class SettingsPage(Page):
 
         grid_card("ui.sec_interface", (("ui.language", self.lang), ("ui.theme", self.theme)))
         grid_card("ui.sec_router", (("ui.country", self.country), ("ui.timezone", self.tz), ("ui.lan", self.lan),
-                                    ("ui.backend", self.backend), ("ui.preset", self.preset), ("ui.sub_update", self.sub_update)))
+                                    ("ui.backend", self.backend), ("ui.preset", self.preset), ("ui.sub_update", self.sub_update), ("ui.dashboard_refresh", self.dashboard_refresh)))
         sec = grid_card("ui.sec_security", ())
         sec.addWidget(self.encrypt)
         sec.addWidget(self.pass_edit)
@@ -1405,6 +1429,7 @@ class SettingsPage(Page):
         self._select(self.preset, s.exclusion_preset)
         self._select(self.backend, s.backend)
         self._select(self.sub_update, s.subscription_update_interval)
+        self._select(self.dashboard_refresh, s.dashboard_refresh_interval)
         self.encrypt.setChecked(s.encrypt_secrets)
         self.pass_edit.setVisible(s.encrypt_secrets)
 
@@ -1422,6 +1447,7 @@ class SettingsPage(Page):
         new.country, new.timezone = self.country.currentData(), self.tz.currentText()
         new.exclusion_preset, new.backend = self.preset.currentData(), self.backend.currentData()
         new.subscription_update_interval = self.sub_update.currentData()
+        new.dashboard_refresh_interval = self.dashboard_refresh.currentData()
         new.lan_ip, new.encrypt_secrets = self.lan.text().strip(), self.encrypt.isChecked()
         new.brand_name, new.brand_contact = self.brand.text().strip(), self.contact.text().strip()
         errs = new.validate()
@@ -1438,6 +1464,7 @@ class SettingsPage(Page):
         self.win.set_passphrase(self.pass_edit.text())
         self.win.apply_appearance()           # language + theme take effect right now, no restart
         self.win.setup.refresh_badge()
+        self.win.dashboard.apply_refresh_interval()
         self.saved.show()
         QTimer.singleShot(2500, self.saved.hide)
 
@@ -1525,8 +1552,8 @@ class MainWindow(QMainWindow):
         self.snapshots = SnapshotsPage(self)
         self.prefs = SettingsPage(self)
         self.diagnostics = DiagnosticsPage(self)
-        self.pages = [self.dashboard, self.setup, self.maintenance, self.diagnostics, self.snapshots, self.prefs]
-        self.nav_keys = ["ui.home", "ui.setup", "ui.maint", "ui.diagnostics", "ui.snaps", "ui.settings"]
+        self.pages = [self.dashboard, self.setup, self.maintenance, self.snapshots, self.prefs, self.diagnostics]
+        self.nav_keys = ["ui.home", "ui.setup", "ui.maint", "ui.snaps", "ui.settings", "ui.diagnostics"]
         group = QButtonGroup(self)
         group.setExclusive(True)
         self.nav = []
