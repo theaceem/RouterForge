@@ -52,28 +52,6 @@ jobs:
           if ((Test-Path $gui) -or (Test-Path $cli) -or (Test-Path $startMenu)) { throw "Application files or shortcut remained after uninstall" }
       - uses: actions/upload-artifact@v4
         with: { name: RouterForge-windows, path: dist/*.exe }
-      - name: Point release tag at the tested source
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const tag = context.refType === "tag" ? context.refName : "v2.0.0-alpha.4";
-            const ref = `tags/${tag}`;
-            try {
-              await github.rest.git.updateRef({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                ref,
-                sha: context.sha,
-                force: true,
-              });
-            } catch (error) {
-              if (error.status !== 404) throw error;
-              await github.rest.git.createRef({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                ref: `refs/${ref}`,
-                sha: context.sha,
-              });
-            }
       - uses: softprops/action-gh-release@v2
-        with: { files: "dist/*.exe", tag_name: "${{ github.ref_type == 'tag' && github.ref_name || 'v2.0.0-alpha.4' }}", target_commitish: "${{ github.sha }}", prerelease: true, make_latest: false, generate_release_notes: true }
+        if: github.ref_type == 'tag'
+        with: { files: "dist/*.exe", tag_name: "${{ github.ref_name }}", prerelease: true, make_latest: false, generate_release_notes: true }
