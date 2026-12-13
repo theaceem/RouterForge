@@ -18,7 +18,7 @@ pip install -e .[gui,secure,pdf,build]
 pyinstaller packaging/routerforge.spec
 ```
 The release workflow (`.github/workflows/release.yml`) does this on every `v*` tag.
-Status: the spec has not been run on a real Windows machine yet - the first tag build is its first test.
+A tagged release builds both portable executables and a per-user Windows installer with a Start menu shortcut. The installer is attached to the GitHub Release.
 If PyInstaller complains about missing data files, check the `datas` line in the spec
 (`src/routerforge/data` must end up inside the bundle).
 
