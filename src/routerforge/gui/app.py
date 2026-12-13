@@ -246,6 +246,10 @@ class DashboardPage(Page):
         row.addWidget(self.pw, 1)
         row.addWidget(self.refresh_btn)
         l2.addLayout(row)
+        self.change_btn = QPushButton()
+        self.txt(self.change_btn, "ui.change_from_router")
+        self.change_btn.clicked.connect(self.change_from_router)
+        l2.addWidget(self.change_btn, 0, Qt.AlignLeft)
         root.addWidget(c2)
         root.addStretch(1)
 
@@ -271,6 +275,40 @@ class DashboardPage(Page):
         def failed(err):
             self.refresh_btn.setEnabled(True)
             self.router_state.setText(err)
+        worker.done.connect(done)
+        worker.failed.connect(failed)
+        self.win.keep(worker)
+        worker.start()
+
+    def change_from_router(self):
+        host, password = self.host.text().strip(), self.pw.text()
+        if not password:
+            message(self, t("ui.need_connect_first"), True)
+            return
+        self.change_btn.setEnabled(False)
+        def job():
+            with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
+                source = session.current_vpn_source()
+            return source, links.resolve_source(source)
+        worker = CallWorker(job)
+        def done(result):
+            self.change_btn.setEnabled(True)
+            source, parsed = result
+            dlg = VpnDialog(self)
+            dlg.source.setPlainText(source)
+            dlg.server.clear()
+            dlg.server.addItem(t("ui.server_auto"), "")
+            for server in parsed.servers:
+                dlg.server.addItem(server.label, server.raw)
+            if dlg.exec():
+                picked = dlg.server.currentData() or ""
+                self.win.maintenance.run_op(
+                    t("ui.change_vpn"),
+                    lambda session: session.set_vpn(source, picked)
+                )
+        def failed(err):
+            self.change_btn.setEnabled(True)
+            message(self, err, True)
         worker.done.connect(done)
         worker.failed.connect(failed)
         self.win.keep(worker)
