@@ -1,4 +1,8 @@
 name: Release
+
+concurrency:
+  group: routerforge-release-${{ github.ref }}
+  cancel-in-progress: true
 on:
   push:
     branches: [forkop]
