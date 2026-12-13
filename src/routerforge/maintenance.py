@@ -92,6 +92,32 @@ class Session:
             raise StageError(t("apply.fail"), t("hint.apply"))
 
     # ---- operations -----------------------------------------------
+    def current_vpn_source(self) -> str:
+        """Read the active VPN link/subscription from the router's UCI configuration."""
+        b = self.need_backend()
+        if b.name == "podkop":
+            script = PRELUDE + 'echo "RF_SOURCE_BEGIN"\nuci -q get podkop.main.proxy_string\necho "RF_SOURCE_END"\n'
+        else:
+            pkg = b.package
+            script = PRELUDE + f"""
+for s in $(uci -q show {pkg} 2>/dev/null | sed -n 's/^{pkg}\\.\\([^.=]*\\)=subscription_url$/\\1/p'); do
+  v=$(uci -q get {pkg}.$s.url 2>/dev/null)
+  if [ -n "$v" ]; then echo "RF_SOURCE_BEGIN"; printf '%s\\n' "$v"; echo "RF_SOURCE_END"; exit 0; fi
+done
+for s in $(uci -q show {pkg} 2>/dev/null | sed -n 's/^{pkg}\\.\\([^.=]*\\)=section$/\\1/p'); do
+  action=$(uci -q get {pkg}.$s.action 2>/dev/null)
+  if [ "$action" = "connection" ]; then
+    v=$(uci -q get {pkg}.$s.proxy_string 2>/dev/null)
+    if [ -n "$v" ]; then echo "RF_SOURCE_BEGIN"; printf '%s\\n' "$v"; echo "RF_SOURCE_END"; exit 0; fi
+  fi
+done
+"""
+        code, out = self.tr.run(script, timeout=30)
+        match = re.search(r"RF_SOURCE_BEGIN\\s*\\n(.*?)\\nRF_SOURCE_END", out, re.S)
+        if code != 0 or not match or not match.group(1).strip():
+            raise StageError("Could not read the active VPN link or subscription from the router")
+        return match.group(1).strip()
+
     def status(self) -> dict:
         b = self.backend
         d = {"board": self.info.get("BOARD"), "model": self.info.get("MODEL"), "openwrt": self.info.get("RELEASE"),
