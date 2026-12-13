@@ -6,7 +6,7 @@ UI = {
  "ui.home_sub": ("Router overview and common actions.", "Обзор роутера и основные действия."),
  "ui.quick_actions": ("Quick actions", "Быстрые действия"),
  "ui.current_router": ("Router", "Роутер"),
- "ui.dashboard_hint": ("Connect to the router in Diagnostics to inspect its service status.", "Подключитесь к роутеру во вкладке «Диагностика», чтобы проверить состояние сервиса."),
+ "ui.dashboard_hint": ("Connect to your router to view its status and change the active VPN server.", "Подключитесь к роутеру, чтобы посмотреть его состояние и сменить активный VPN-сервер."),
  "ui.diagnostics": ("Diagnostics", "Диагностика"),
  "ui.diagnostics_sub": ("Check router connectivity, installed backend and service state.", "Проверка подключения к роутеру, установленного сервиса и его состояния."),
  "ui.run_diagnostics": ("Run check", "Запустить проверку"),
