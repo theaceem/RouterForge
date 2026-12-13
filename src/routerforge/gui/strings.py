@@ -2,6 +2,15 @@
 from ..i18n import M
 
 UI = {
+ "ui.home": ("Home", "Главная"),
+ "ui.home_sub": ("Router overview and common actions.", "Обзор роутера и основные действия."),
+ "ui.quick_actions": ("Quick actions", "Быстрые действия"),
+ "ui.current_router": ("Router", "Роутер"),
+ "ui.dashboard_hint": ("Connect to the router in Diagnostics to inspect its service status.", "Подключитесь к роутеру во вкладке «Диагностика», чтобы проверить состояние сервиса."),
+ "ui.diagnostics": ("Diagnostics", "Диагностика"),
+ "ui.diagnostics_sub": ("Check router connectivity, installed backend and service state.", "Проверка подключения к роутеру, установленного сервиса и его состояния."),
+ "ui.run_diagnostics": ("Run check", "Запустить проверку"),
+ "ui.open_diagnostics": ("Open diagnostics", "Открыть диагностику"),
  "ui.setup": ("Setup", "Настройка"),
  "ui.maint": ("Maintenance", "Обслуживание"),
  "ui.snaps": ("Snapshots", "Снимки"),
