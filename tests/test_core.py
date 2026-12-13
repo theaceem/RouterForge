@@ -40,6 +40,10 @@ class SettingsTests(unittest.TestCase):
     def test_validate_catches_bad_values(self):
         self.assertEqual(len(Settings(country="XX", timezone="Mars/Base").validate()), 2)
 
+    def test_subscription_update_interval_validation(self):
+        self.assertEqual(Settings(subscription_update_interval="15m").validate(), [])
+        self.assertIn("invalid subscription update interval", Settings(subscription_update_interval="2m").validate())
+
 
 class LinkTests(unittest.TestCase):
     def test_vless_reality(self):
