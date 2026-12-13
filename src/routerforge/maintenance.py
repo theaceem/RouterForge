@@ -136,9 +136,24 @@ class Session:
         groups = self.server_groups()
         if group not in groups or name not in groups[group]["members"]:
             raise StageError("Server is no longer available in this group")
-        self.clash_request("PUT", "/proxies/" + quote(group, safe=""), {"name": name})
-        if self.server_groups().get(group, {}).get("current") != name:
-            raise StageError("Could not verify the selected server")
+        previous = groups[group]["current"]
+        if previous == name:
+            return
+        path = "/proxies/" + quote(group, safe="")
+        try:
+            self.clash_request("PUT", path, {"name": name})
+            if self.server_groups().get(group, {}).get("current") != name:
+                raise StageError("Could not verify the selected server")
+        except Exception as exc:
+            if not previous or previous not in groups[group]["members"]:
+                raise StageError("Server switch failed; no previous server available for rollback") from exc
+            try:
+                self.clash_request("PUT", path, {"name": previous})
+                if self.server_groups().get(group, {}).get("current") != previous:
+                    raise StageError("Rollback verification failed")
+            except Exception:
+                raise StageError("Server switch failed; rollback could not be verified") from exc
+            raise StageError("Server switch failed; previous server restored") from exc
 
     def update_subscriptions(self) -> dict:
         """Discover remote providers from the running Clash API and refresh each."""
