@@ -300,7 +300,9 @@ class DiagnosticsPage(Page):
         worker.failed.connect(failed)
         self.win.keep(worker)
         worker.start()
-\n\n# ----------------------------------------------------------------- setup page
+
+
+# ----------------------------------------------------------------- setup page
 class StepRow(QFrame):
     """One stage of the setup: status mark, name, optional detail line, elapsed time."""
 
@@ -416,6 +418,7 @@ class SetupPage(Page):
         box_layout.addLayout(pager)
         srow.setContentsMargins(0, 0, 0, 0)
         l1.addWidget(self.field("ui.server", srow_box))
+        l1.addWidget(ServerPicker(self.server))
         il.addWidget(c1)
 
         c2, l2 = card()
@@ -819,11 +822,70 @@ class DomainsDialog(QDialog):
         return exclusions.parse_domains(self.edit.toPlainText())[0]
 
 
+class ServerPicker(QWidget):
+    """Paged, searchable view of the existing server combo; raw links stay in the model."""
+    def __init__(self, combo):
+        super().__init__()
+        self.combo = combo
+        self.page = 0
+        layout = QVBoxLayout(self)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search / Поиск")
+        layout.addWidget(self.search)
+        self.grid = QGridLayout()
+        layout.addLayout(self.grid)
+        row = QHBoxLayout()
+        self.prev = QPushButton("‹")
+        self.next = QPushButton("›")
+        self.counter = QLabel()
+        row.addWidget(self.prev)
+        row.addWidget(self.counter, 1)
+        row.addWidget(self.next)
+        layout.addLayout(row)
+        self.search.textChanged.connect(self.reset)
+        self.prev.clicked.connect(lambda: self.move(-1))
+        self.next.clicked.connect(lambda: self.move(1))
+        combo.model().rowsInserted.connect(self.reset)
+        combo.model().rowsRemoved.connect(self.reset)
+        combo.currentIndexChanged.connect(self.render)
+        self.render()
+
+    def reset(self, *args):
+        self.page = 0
+        self.render()
+
+    def move(self, delta):
+        self.page += delta
+        self.render()
+
+    def render(self, *args):
+        while self.grid.count():
+            item = self.grid.takeAt(0)
+            if item.widget():
+                item.widget().hide()
+                item.widget().deleteLater()
+        query = self.search.text().casefold()
+        indices = [i for i in range(1, self.combo.count())
+                   if query in self.combo.itemText(i).casefold()]
+        pages = max(1, (len(indices) + 11) // 12)
+        self.page = max(0, min(self.page, pages - 1))
+        for pos, index in enumerate(indices[self.page * 12:(self.page + 1) * 12]):
+            button = QPushButton(self.combo.itemText(index))
+            button.setMinimumHeight(42)
+            button.setCheckable(True)
+            button.setChecked(index == self.combo.currentIndex())
+            button.clicked.connect(lambda checked=False, i=index: self.combo.setCurrentIndex(i))
+            self.grid.addWidget(button, pos // 3, pos % 3)
+        self.counter.setText(f"{self.page + 1} / {pages} · {len(indices)}")
+        self.prev.setEnabled(self.page > 0)
+        self.next.setEnabled(self.page + 1 < pages)
+
+
 class VpnDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle(t("ui.change_vpn"))
-        self.resize(540, 340)
+        self.resize(760, 580)
         lay = dialog_layout(self, t("ui.change_vpn"), t("ui.vpn_hint"))
         self.source = QPlainTextEdit()
         self.source.setPlaceholderText(t("ui.source_ph"))
@@ -841,6 +903,7 @@ class VpnDialog(QDialog):
         box = QWidget()
         box.setLayout(row)
         lay.addWidget(dlg_field("ui.server", box))
+        lay.addWidget(ServerPicker(self.server))
         lay.addStretch(1)
         lay.addWidget(button_box(self))
 
@@ -1090,7 +1153,7 @@ class SnapshotsPage(Page):
             [t("ui.col_snapshot"), t("ui.col_reason"), t("ui.col_router"), t("ui.col_files")]))
         self.table.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.table.setAlternatingRowColors(True)
-                root.addWidget(self.table, 1)
+        root.addWidget(self.table, 1)
         self.empty = self.txt(label("", "subtitle", False), "ui.snaps_empty")
         self.empty.setAlignment(Qt.AlignCenter)
         root.addWidget(self.empty, 1)
