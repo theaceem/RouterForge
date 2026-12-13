@@ -45,10 +45,20 @@ Flashing **from stock firmware** is model specific and is not automated in gener
 shows the model's instructions and continues automatically once OpenWrt is running. See
 [docs/ADD_A_DEVICE.md](docs/ADD_A_DEVICE.md).
 
-## Honest status (v2.0.0-alpha.4)
+## What's new in 2.0.1
+- Forkop server picker: search, per-router/group favorites, 50-server pages, and active-server display.
+- Background latency checks for the current page (up to four concurrent requests), with optional latency sorting.
+- Remote HTTP provider refresh via Clash API, including partial-failure reporting.
+- Verified server selection and best-effort restoration of the previous selection on failure.
+- Windows installer and application version aligned to 2.0.1. Branch builds are CI artifacts; version tags publish releases.
+
+Latency checks use an HTTPS request to Google's generate_204 endpoint through the selected proxy. They are not ICMP ping.
+The new Forkop operations require a compatible Clash API and still need validation on real hardware.
+
+## Implementation and validation status (2.0.1)
 | Part | State |
 |---|---|
-| Core, snapshots, rollback, maintenance, firmware catalog | implemented, **70 automated tests on a router emulator** that runs the real shell scripts |
+| Core, snapshots, rollback, maintenance, firmware catalog | implemented, automated tests including a router emulator that runs the real shell scripts |
 | Podkop backend | uses the schema of the original, hardware-proven RouterForge |
 | **Forkop backend** | template driven; the connection part follows a real Forkop 2.0 config; exclusions and single-link mode are still **drafts** - calibrate them once on a real router: [docs/FORKOP_CALIBRATION.md](docs/FORKOP_CALIBRATION.md) |
 | GUI | written against PySide6; has a headless smoke test in CI, **headless GUI smoke test passes in CI; real desktop validation still pending** |
@@ -56,10 +66,10 @@ shows the model's instructions and continues automatically once OpenWrt is runni
 | Real hardware | not yet re-tested with v2 - run your first setup on a spare router and read the report |
 
 ## Safety
-- Nothing is changed before a snapshot is taken and verified (SHA-256, router vs PC).
+- Configuration changes use verified snapshots (SHA-256, router vs PC). Runtime server selection instead restores the previous selection on failure; subscription refresh does not restore downloaded provider data.
 - Images are flashed only after SHA-256 verification and the router's own `sysupgrade -T`.
 - Everything the router executes is a visible shell script; no data leaves your PC except requests to
-  `downloads.openwrt.org`, GitHub (installer, fetched by the router), your subscription URL and `api.ipify.org`.
+  `downloads.openwrt.org`, GitHub (installer, fetched by the router), your subscription URL, `api.ipify.org`, and the latency-test endpoint described above.
 - SSH host keys are not verified (direct cable to a freshly flashed router, whose key changes every flash).
 - `RouterForge/` (reports, snapshots, secrets) contains VPN links and passwords - never commit or share it.
   See [SECURITY.md](SECURITY.md).
