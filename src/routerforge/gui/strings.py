@@ -20,6 +20,7 @@ UI = {
  "ui.load_servers": ("Load servers", "Загрузить серверы"),
  "ui.server": ("Server", "Сервер"),
  "ui.sub_update": ("VPN subscription refresh interval (Forkop)", "Интервал обновления VPN-подписки (Forkop)"),
+ "ui.forkop_update_note": ("Automatic subscription refresh is configured in Forkop. Podkop uses its own update settings.", "Автообновление подписки настраивается в Forkop. В Podkop используются его собственные настройки обновления."),
  "ui.dashboard_refresh": ("Router status auto-refresh", "Автообновление статуса роутера"),
  "ui.search_servers": ("Search servers…", "Поиск серверов…"),
  "ui.server_page": ("Page {page}/{pages} · {count} servers", "Страница {page}/{pages} · серверов: {count}"),
