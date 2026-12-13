@@ -55,6 +55,7 @@ class ForkopBackend(Backend):
         subs = {"@@SUBSCRIPTION@@": spec.subscription, "@@LINK@@": spec.link, "@@LAN_NET@@": spec.lan_net,
                 "@@MODEL@@": spec.model or "OpenWrt router", "@@RELEASE@@": spec.release or "OpenWrt",
                 "@@HWID@@": spec.hwid or "0000-0000-0000-0000",
+                "@@SUBSCRIPTION_UPDATE_INTERVAL@@": self.settings.subscription_update_interval,
                 "@@DOMAINS_LINES@@": "\n".join(spec.domains), "@@DOMAINS_SPACE@@": " ".join(spec.domains)}
         try:
             rendered = U.render(sections, subs, {"@@DOMAINS_LIST@@": spec.domains})
