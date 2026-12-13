@@ -251,10 +251,18 @@ class DashboardPage(Page):
         row.addWidget(self.pw, 1)
         row.addWidget(self.refresh_btn)
         l2.addLayout(row)
+        actions = QHBoxLayout()
         self.change_btn = QPushButton()
         self.txt(self.change_btn, "ui.change_from_router")
         self.change_btn.clicked.connect(self.change_from_router)
-        l2.addWidget(self.change_btn, 0, Qt.AlignLeft)
+        self.update_btn = QPushButton()
+        self.txt(self.update_btn, "ui.update_subscription")
+        self.update_btn.clicked.connect(self.update_subscriptions)
+        self.update_btn.setEnabled(False)
+        actions.addWidget(self.change_btn)
+        actions.addWidget(self.update_btn)
+        actions.addStretch(1)
+        l2.addLayout(actions)
         root.addWidget(c2)
         root.addStretch(1)
 
@@ -290,6 +298,7 @@ class DashboardPage(Page):
                 t("ui.svc_on" if st.get("service_running") else "ui.svc_off") if st.get("backend") else "—",
             ]))
             self.apply_refresh_interval()
+            self.update_btn.setEnabled(st.get("backend") == "forkop")
             for page in (self.win.maintenance, self.win.diagnostics):
                 page.host.setText(st.get("host") or host)
                 page.pw.setText(password)
@@ -297,6 +306,31 @@ class DashboardPage(Page):
             self._refreshing = False
             self.refresh_btn.setEnabled(True)
             self.router_state.setText(err)
+        worker.done.connect(done)
+        worker.failed.connect(failed)
+        self.win.keep(worker)
+        worker.start()
+
+    def update_subscriptions(self):
+        host, password = self.host.text().strip(), self.pw.text()
+        if not host or not password:
+            message(self, t("ui.need_connect_first"), True)
+            return
+        self.update_btn.setEnabled(False)
+        def job():
+            with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
+                return session.update_subscriptions()
+        worker = CallWorker(job)
+        def done(result):
+            self.update_btn.setEnabled(True)
+            self.router_state.setText(t("ui.sub_update_result", updated=result["updated"], failed=result["failed"]))
+            if result["failed"]:
+                message(self, t("ui.sub_update_partial", updated=result["updated"], failed=result["failed"]), True)
+            else:
+                message(self, t("ui.sub_update_success", updated=result["updated"]))
+        def failed(err):
+            self.update_btn.setEnabled(True)
+            message(self, err, True)
         worker.done.connect(done)
         worker.failed.connect(failed)
         self.win.keep(worker)
