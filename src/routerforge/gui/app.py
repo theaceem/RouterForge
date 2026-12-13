@@ -329,6 +329,11 @@ class DiagnosticsPage(Page):
                 f"Version: {data.get('version') or '—'}",
             ]
             self.result.setPlainText("\n".join(lines))
+            self.win.dashboard.router_state.setText(
+                f"{data.get('model') or data.get('board') or 'Router'} · "
+                f"{data.get('host') or '—'} · "
+                f"{'RUNNING' if data.get('service_running') else ('STOPPED' if data.get('backend') else 'UNKNOWN')}"
+            )
         def failed(err):
             self.check_btn.setEnabled(True)
             self.result.setPlainText("DIAGNOSTIC FAILED\n" + err)
