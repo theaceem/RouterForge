@@ -24,7 +24,11 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
-          $version = "${{ github.ref_name }}".TrimStart('v')
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $version = "${{ github.ref_name }}".TrimStart('v')
+          } else {
+            $version = "2.0.0-alpha.4"
+          }
           iscc "/DAppVersion=$version" packaging/installer.iss
       - uses: actions/upload-artifact@v4
         with: { name: RouterForge-windows, path: dist/*.exe }
