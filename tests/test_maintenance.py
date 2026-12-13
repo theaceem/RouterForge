@@ -1,6 +1,5 @@
 import sys
 import unittest
-from unittest.mock import patch
 
 if sys.platform == "win32":
     raise unittest.SkipTest("the router emulator needs a POSIX sh (runs on Linux/macOS CI)")
@@ -42,17 +41,16 @@ class MaintenanceTests(unittest.TestCase):
     def test_manual_subscription_refresh_uses_forkop_clash_api(self):
         r, s, pw = setup_router()
         import json
-        providers = {"sub1": {"vehicleType": "HTTP"}, "local": {"vehicleType": "File"}}
+        providers = {"sub 1": {"vehicleType": "HTTP"}, "local": {"vehicleType": "File"}}
+        (r.root / "emu/providers.json").write_text(json.dumps(providers))
         with self.open(r, s, pw) as m:
-            with patch.object(m.tr, "run", side_effect=[
-                (0, json.dumps({"status": 200, "body": json.dumps({"providers": providers})})),
-                (0, json.dumps({"status": 204, "body": ""})),
-            ]) as run:
-                result = m.update_subscriptions()
-        self.assertEqual((result["updated"], result["failed"]), (1, 0))
-        self.assertEqual(run.call_count, 2)
-        self.assertIn("forkop clash_api GET /providers/proxies", run.call_args_list[0].args[0])
-        self.assertIn("forkop clash_api PUT /providers/proxies/sub1", run.call_args_list[1].args[0])
+            result = m.update_subscriptions()
+            self.assertEqual((result["updated"], result["failed"]), (1, 0))
+            (r.root / "run/sing-box").unlink()
+            with self.assertRaises(StageError):
+                m.update_subscriptions()
+        log = (r.root / "emu/provider_refreshes.jsonl").read_text().splitlines()
+        self.assertEqual([json.loads(line) for line in log], ["sub 1"])
 
     def test_change_server(self):
         r, s, pw = setup_router()
