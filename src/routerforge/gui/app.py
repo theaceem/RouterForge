@@ -297,6 +297,7 @@ class DashboardPage(Page):
                 str(st.get("backend") or "—"),
                 t("ui.svc_on" if st.get("service_running") else "ui.svc_off") if st.get("backend") else "—",
             ]))
+            self.host.setText(st.get("host") or host)
             self.apply_refresh_interval()
             self.update_btn.setEnabled(st.get("backend") == "forkop")
             for page in (self.win.maintenance, self.win.diagnostics):
@@ -304,6 +305,9 @@ class DashboardPage(Page):
                 page.pw.setText(password)
         def failed(err):
             self._refreshing = False
+            self._connected = False
+            self.refresh_timer.stop()
+            self.update_btn.setEnabled(False)
             self.refresh_btn.setEnabled(True)
             self.router_state.setText(err)
         worker.done.connect(done)
@@ -319,6 +323,8 @@ class DashboardPage(Page):
         self.update_btn.setEnabled(False)
         def job():
             with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
+                if session.host != host:
+                    raise StageError(t("ui.router_changed"))
                 return session.update_subscriptions()
         worker = CallWorker(job)
         def done(result):
@@ -338,33 +344,22 @@ class DashboardPage(Page):
 
     def change_from_router(self):
         host, password = self.host.text().strip(), self.pw.text()
-        if not password:
+        if not host or not password or not self._connected:
             message(self, t("ui.need_connect_first"), True)
             return
         self.change_btn.setEnabled(False)
         def job():
             with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
-                source = session.current_vpn_source()
-            return source, links.resolve_source(source)
+                if session.host != host:
+                    raise StageError(t("ui.router_changed"))
+                return session.current_vpn_source(), session.rid
         worker = CallWorker(job)
         def done(result):
             self.change_btn.setEnabled(True)
-            source, parsed = result
-            dlg = VpnDialog(self)
-            dlg.source.setPlainText(source)
-            dlg.server.blockSignals(True)
-            dlg.server.clear()
-            dlg.server.addItem(t("ui.server_auto"), "")
-            for server in parsed.servers:
-                dlg.server.addItem(server.label, server.raw)
-            dlg.server.blockSignals(False)
-            dlg.server_picker.reset()
-            if dlg.exec():
-                picked = dlg.server.currentData() or ""
-                self.win.maintenance.run_op(
-                    t("ui.change_vpn"),
-                    lambda session: session.set_vpn(source, picked)
-                )
+            source, rid = result
+            # The existing set_vpn path replaces a subscription with a single link.
+            # Do not silently destroy the subscription from the dashboard.
+            message(self, t("ui.safe_switch_pending"), True)
         def failed(err):
             self.change_btn.setEnabled(True)
             message(self, err, True)
