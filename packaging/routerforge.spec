@@ -9,7 +9,8 @@ hidden = collect_submodules("paramiko") + ["cryptography", "reportlab.graphics.b
 def build(name, console):
     a = Analysis(["entry_gui.py"], pathex=["../src"], datas=datas, hiddenimports=hidden)
     pyz = PYZ(a.pure)
-    return EXE(pyz, a.scripts, a.binaries, a.datas, [], name=name, console=console, upx=False)
+    return EXE(pyz, a.scripts, a.binaries, a.datas, [], name=name, console=console, upx=False,
+               icon="../src/routerforge/data/routerforge.ico" if name == "RouterForge" else None)
 
 gui_exe = build("RouterForge", console=False)
 cli_exe = build("routerforge-cli", console=True)

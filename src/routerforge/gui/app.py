@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import sys
 import time
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QRectF, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget,
@@ -1476,6 +1477,9 @@ class MainWindow(QMainWindow):
         self._keep: list = []
         self._passphrase = ""
         self.setWindowTitle(f"RouterForge {__version__}" + ("  [demo]" if runtime.demo else ""))
+        icon_path = Path(__file__).resolve().parents[1] / "data" / "routerforge.ico"
+        if icon_path.is_file():
+            self.setWindowIcon(QIcon(str(icon_path)))
         self.resize(1120, 740)
         self.setMinimumSize(980, 640)
         root = QWidget()
