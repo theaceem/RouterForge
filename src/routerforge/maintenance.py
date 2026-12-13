@@ -155,6 +155,35 @@ class Session:
                 raise StageError("Server switch failed; rollback could not be verified") from exc
             raise StageError("Server switch failed; previous server restored") from exc
 
+    def set_subscription_schedule(self, interval: str):
+        """Apply Forkop's native refresh interval to existing remote subscriptions."""
+        if self.need_backend().name != "forkop":
+            raise StageError("Subscription scheduling requires Forkop")
+        if interval not in ("15m", "30m", "1h", "3h", "6h", "12h", "24h"):
+            raise ValueError("Invalid subscription update interval")
+        script = PRELUDE + r"""
+set -e
+count=0
+for s in $(uci -q show forkop | sed -n 's/^forkop\.\([^.=]*\)=subscription_url$/\1/p'); do
+    url=$(uci -q get "forkop.$s.url" || true)
+    case "$url" in http://*|https://*) ;; *) continue ;; esac
+    uci set "forkop.$s.subscription_update_enabled=1"
+    uci set "forkop.$s.subscription_update_interval=INTERVAL"
+    count=$((count + 1))
+done
+[ "$count" -gt 0 ] || exit 4
+uci commit forkop
+echo "RF_SCHEDULE:$count"
+"""
+        script = script.replace("INTERVAL", interval)
+        with self.change("subscription-schedule"):
+            code, out = self.tr.run(script, timeout=30)
+            match = re.search(r"RF_SCHEDULE:(\d+)", out)
+            if code != 0 or not match:
+                raise StageError("Could not configure subscription schedule")
+            self._apply_checked()
+        return int(match.group(1))
+
     def update_subscriptions(self) -> dict:
         """Discover remote providers from the running Clash API and refresh each."""
         if self.need_backend().name != "forkop":
