@@ -51,8 +51,8 @@ shows the model's instructions and continues automatically once OpenWrt is runni
 | Core, snapshots, rollback, maintenance, firmware catalog | implemented, **70 automated tests on a router emulator** that runs the real shell scripts |
 | Podkop backend | uses the schema of the original, hardware-proven RouterForge |
 | **Forkop backend** | template driven; the connection part follows a real Forkop 2.0 config; exclusions and single-link mode are still **drafts** - calibrate them once on a real router: [docs/FORKOP_CALIBRATION.md](docs/FORKOP_CALIBRATION.md) |
-| GUI | written against PySide6; has a headless smoke test in CI, **not yet run on a real desktop** |
-| `.exe` build | spec + release workflow included, **first build pending** |
+| GUI | written against PySide6; has a headless smoke test in CI, **headless GUI smoke test passes in CI; real desktop validation still pending** |
+| `.exe` build | spec + release workflow included, **Windows release build is automated** |
 | Real hardware | not yet re-tested with v2 - run your first setup on a spare router and read the report |
 
 ## Safety
