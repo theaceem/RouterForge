@@ -317,10 +317,13 @@ class DashboardPage(Page):
             source, parsed = result
             dlg = VpnDialog(self)
             dlg.source.setPlainText(source)
+            dlg.server.blockSignals(True)
             dlg.server.clear()
             dlg.server.addItem(t("ui.server_auto"), "")
             for server in parsed.servers:
                 dlg.server.addItem(server.label, server.raw)
+            dlg.server.blockSignals(False)
+            dlg.server_picker.reset()
             if dlg.exec():
                 picked = dlg.server.currentData() or ""
                 self.win.maintenance.run_op(
@@ -499,7 +502,8 @@ class SetupPage(Page):
         srow_box.setLayout(srow)
         srow.setContentsMargins(0, 0, 0, 0)
         l1.addWidget(self.field("ui.server", srow_box))
-        l1.addWidget(ServerPicker(self.server))
+        self.server_picker = ServerPicker(self.server)
+        l1.addWidget(self.server_picker)
         il.addWidget(c1)
 
         c2, l2 = card()
@@ -742,10 +746,13 @@ class SetupPage(Page):
         self.load_btn.setEnabled(True)
         self.servers = list(src.servers)
         self._no_servers = not self.servers
+        self.server.blockSignals(True)
         self.server.clear()
         self.server.addItem(t("ui.no_servers") if self._no_servers else t("ui.server_auto"), "")
         for server in self.servers:
             self.server.addItem(server.label, server.raw)
+        self.server.blockSignals(False)
+        self.server_picker.reset()
 
     def _keep(self, worker):
         self.win.keep(worker)
@@ -894,8 +901,6 @@ class ServerPicker(QWidget):
         self.search.textChanged.connect(self.reset)
         self.prev.clicked.connect(lambda: self.move(-1))
         self.next.clicked.connect(lambda: self.move(1))
-        combo.model().rowsInserted.connect(self.reset)
-        combo.model().rowsRemoved.connect(self.reset)
         combo.currentIndexChanged.connect(self.render)
         self.render()
 
@@ -952,7 +957,8 @@ class VpnDialog(QDialog):
         box = QWidget()
         box.setLayout(row)
         lay.addWidget(dlg_field("ui.server", box))
-        lay.addWidget(ServerPicker(self.server))
+        self.server_picker = ServerPicker(self.server)
+        lay.addWidget(self.server_picker)
         lay.addStretch(1)
         lay.addWidget(button_box(self))
 
@@ -962,10 +968,13 @@ class VpnDialog(QDialog):
         except ValueError as exc:
             message(self, str(exc), True)
             return
+        self.server.blockSignals(True)
         self.server.clear()
         self.server.addItem(t("ui.server_auto"), "")
         for s in src.servers:
             self.server.addItem(s.label, s.raw)
+        self.server.blockSignals(False)
+        self.server_picker.reset()
 
 
 class WifiDialog(QDialog):
