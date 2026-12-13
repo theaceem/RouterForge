@@ -3,6 +3,7 @@ and automatic rollback if the VPN service does not come back."""
 from __future__ import annotations
 
 from contextlib import contextmanager
+import re
 
 from . import exclusions, links
 from .backends import Backend, VpnSpec, detect_installed, get_backend
@@ -113,7 +114,7 @@ for s in $(uci -q show {pkg} 2>/dev/null | sed -n 's/^{pkg}\\.\\([^.=]*\\)=secti
 done
 """
         code, out = self.tr.run(script, timeout=30)
-        match = re.search(r"RF_SOURCE_BEGIN\\s*\\n(.*?)\\nRF_SOURCE_END", out, re.S)
+        match = re.search(r"RF_SOURCE_BEGIN\s*\n(.*?)\nRF_SOURCE_END", out, re.S)
         if code != 0 or not match or not match.group(1).strip():
             raise StageError("Could not read the active VPN link or subscription from the router")
         return match.group(1).strip()
