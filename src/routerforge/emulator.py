@@ -169,6 +169,35 @@ sys.exit(2)
 '''
 
 
+FORKOP_SHIM = r'''#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+from urllib.parse import unquote
+
+root = Path(os.environ["RF_ROOT"])
+args = sys.argv[1:]
+if len(args) != 3 or args[0] != "clash_api":
+    sys.exit("Unsupported forkop command")
+if not (root / "run/sing-box").exists():
+    sys.exit("Clash API unavailable")
+method, path = args[1:]
+fixture = root / "emu/providers.json"
+providers = json.loads(fixture.read_text()) if fixture.exists() else {}
+prefix = "/providers/proxies/"
+if method == "GET" and path == "/providers/proxies":
+    status, body = 200, json.dumps({"providers": providers})
+elif method == "PUT" and path.startswith(prefix) and path[len(prefix):] and "/" not in path[len(prefix):]:
+    name = unquote(path[len(prefix):])
+    status, body = (204, "") if name in providers else (404, '{"message":"not found"}')
+    if status == 204:
+        with (root / "emu/provider_refreshes.jsonl").open("a") as log:
+            log.write(json.dumps(name) + "\n")
+else:
+    sys.exit("Clash API request is not allowlisted")
+print(json.dumps({"status": status, "body": body}))
+'''
+
+
 def _sh(name, body):
     return name, "#!/bin/sh\n" + body
 
@@ -247,7 +276,7 @@ def write_tree(root, st, fresh=False):
         shutil.rmtree(root / "etc/init.d"); (root / "etc/init.d").mkdir()
         shutil.rmtree(root / "etc/rc.d"); (root / "etc/rc.d").mkdir()
         shutil.rmtree(root / "etc/routerforge", ignore_errors=True)
-        for f in ("var/pkgs", "run/sing-box", "emu/root_pw"):
+        for f in ("var/pkgs", "run/sing-box", "emu/root_pw", "emu/providers.json", "emu/provider_refreshes.jsonl"):
             (root / f).unlink(missing_ok=True)
     openwrt = st["state"] in ("openwrt", "initramfs")
     if openwrt:
@@ -352,6 +381,7 @@ class FakeRouter:
     def _write_shims(self):
         self.bin.mkdir(parents=True, exist_ok=True)
         files = dict(SHIMS)
+        files["forkop"] = FORKOP_SHIM
         files["uci"], files["sysupgrade"] = UCI_SHIM, SYSUPGRADE_SHIM
         for name, body in files.items():
             p = self.bin / name
