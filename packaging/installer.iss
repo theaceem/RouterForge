@@ -8,14 +8,14 @@ AppId={{8E4F8B92-7A31-4B5A-9D31-2A67B3F9C041}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=theaceem
-DefaultDirName={localappdata}\\Programs\\RouterForge
+DefaultDirName={localappdata}\Programs\RouterForge
 DefaultGroupName=RouterForge
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputDir=..\\dist
+OutputDir=..\dist
 OutputBaseFilename=RouterForge-Setup
-SetupIconFile=..\\src\\routerforge\\data\\routerforge.ico
-UninstallDisplayIcon={app}\\RouterForge.exe
+SetupIconFile=..\src\routerforge\data\routerforge.ico
+UninstallDisplayIcon={app}\RouterForge.exe
 ArchitecturesInstallIn64BitMode=x64
 Compression=lzma2
 SolidCompression=yes
@@ -28,13 +28,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "..\\dist\\RouterForge.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\\dist\\routerforge-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\RouterForge.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\routerforge-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\\RouterForge"; Filename: "{app}\\RouterForge.exe"
-Name: "{group}\\RouterForge CLI"; Filename: "{app}\\routerforge-cli.exe"
-Name: "{autodesktop}\\RouterForge"; Filename: "{app}\\RouterForge.exe"; Tasks: desktopicon
+Name: "{group}\RouterForge"; Filename: "{app}\RouterForge.exe"
+Name: "{group}\RouterForge CLI"; Filename: "{app}\routerforge-cli.exe"
+Name: "{autodesktop}\RouterForge"; Filename: "{app}\RouterForge.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\\RouterForge.exe"; Description: "Launch RouterForge"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\RouterForge.exe"; Description: "Launch RouterForge"; Flags: postinstall nowait skipifsilent
