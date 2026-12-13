@@ -1,5 +1,6 @@
 import sys
 import unittest
+from unittest.mock import patch
 
 if sys.platform == "win32":
     raise unittest.SkipTest("the router emulator needs a POSIX sh (runs on Linux/macOS CI)")
@@ -37,6 +38,16 @@ class MaintenanceTests(unittest.TestCase):
         r, s, pw = setup_router()
         with self.assertRaises(StageError):
             Session(s, r.factory, passwords=["wrong"], log=lambda m: None).open()
+
+    def test_manual_subscription_refresh_uses_forkop_clash_api(self):
+        r, s, pw = setup_router()
+        with self.open(r, s, pw) as m:
+            with patch.object(m.tr, "run", return_value=(0, "RF_UPDATED:sub1\\nRF_SUMMARY:1:0\\n")) as run:
+                result = m.update_subscriptions()
+        self.assertEqual((result["updated"], result["failed"]), (1, 0))
+        script = run.call_args.args[0]
+        self.assertIn('forkop clash_api PUT "/providers/proxies/$tag"', script)
+        self.assertIn("subscription_url", script)
 
     def test_change_server(self):
         r, s, pw = setup_router()
