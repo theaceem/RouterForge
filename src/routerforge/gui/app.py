@@ -261,6 +261,10 @@ class DashboardPage(Page):
         self.update_btn.setEnabled(False)
         actions.addWidget(self.change_btn)
         actions.addWidget(self.update_btn)
+        self.schedule_btn = QPushButton("Расписание" if self.win.settings.lang == "ru" else "Schedule")
+        self.schedule_btn.setEnabled(False)
+        self.schedule_btn.clicked.connect(self.configure_schedule)
+        actions.addWidget(self.schedule_btn)
         actions.addStretch(1)
         l2.addLayout(actions)
         root.addWidget(c2)
@@ -284,7 +288,7 @@ class DashboardPage(Page):
         self.refresh_btn.setEnabled(False)
         def job():
             with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
-                return session.status()
+                return dict(session.status(), router_id=session.rid)
         worker = CallWorker(job)
         def done(st):
             self._refreshing = False
@@ -299,6 +303,8 @@ class DashboardPage(Page):
             ]))
             self.host.setText(st.get("host") or host)
             self.apply_refresh_interval()
+            self._router_id = st["router_id"]
+            self.schedule_btn.setEnabled(st.get("backend") == "forkop")
             self.update_btn.setEnabled(st.get("backend") == "forkop")
             for page in (self.win.maintenance, self.win.diagnostics):
                 page.host.setText(st.get("host") or host)
@@ -306,6 +312,7 @@ class DashboardPage(Page):
         def failed(err):
             self._refreshing = False
             self._connected = False
+            self.schedule_btn.setEnabled(False)
             self.refresh_timer.stop()
             self.update_btn.setEnabled(False)
             self.refresh_btn.setEnabled(True)
@@ -337,6 +344,47 @@ class DashboardPage(Page):
         def failed(err):
             self.update_btn.setEnabled(True)
             message(self, err, True)
+        worker.done.connect(done)
+        worker.failed.connect(failed)
+        self.win.keep(worker)
+        worker.start()
+
+    def configure_schedule(self):
+        host, password = self.host.text().strip(), self.pw.text()
+        if not self._connected or not host:
+            message(self, t("ui.need_connect_first"), True)
+            return
+        rid = self._router_id
+        ru = self.win.settings.lang == "ru"
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Обновление подписок" if ru else "Subscription schedule")
+        layout = QVBoxLayout(dlg)
+        layout.addWidget(QLabel("Интервал (служба VPN перезапустится)" if ru else "Interval (VPN service will restart)"))
+        interval = QComboBox()
+        interval.addItems(["15m", "30m", "1h", "3h", "6h", "12h", "24h"])
+        interval.setCurrentText(self.win.settings.subscription_update_interval)
+        layout.addWidget(interval)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        layout.addWidget(buttons)
+        if not dlg.exec():
+            return
+        value = interval.currentText()
+        self.schedule_btn.setEnabled(False)
+        def job():
+            with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
+                if session.host != host or session.rid != rid:
+                    raise StageError("Router identity changed")
+                return session.set_subscription_schedule(value)
+        def done(count):
+            self.schedule_btn.setEnabled(True)
+            message(self, f"Подписок настроено: {count}" if ru else f"Subscriptions configured: {count}")
+            self.refresh()
+        def failed(err):
+            self.schedule_btn.setEnabled(True)
+            message(self, err, True)
+        worker = CallWorker(job)
         worker.done.connect(done)
         worker.failed.connect(failed)
         self.win.keep(worker)
