@@ -34,21 +34,22 @@ jobs:
         shell: pwsh
         run: |
           $installDir = Join-Path $env:RUNNER_TEMP "RouterForge-Smoke"
-          & "dist\RouterForge-Setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=$installDir"
-          if ($LASTEXITCODE -ne 0) { throw "Silent install failed: $LASTEXITCODE" }
+          $p = Start-Process -FilePath (Resolve-Path "dist/RouterForge-Setup.exe").Path -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$installDir""" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Silent install failed: $($p.ExitCode)" }
           $gui = Join-Path $installDir "RouterForge.exe"
           $cli = Join-Path $installDir "routerforge-cli.exe"
           if (!(Test-Path $gui) -or !(Test-Path $cli)) { throw "Installed executable is missing" }
-          & $gui --version
-          if ($LASTEXITCODE -ne 0) { throw "GUI executable version smoke test failed" }
-          & $cli --version
-          if ($LASTEXITCODE -ne 0) { throw "CLI executable version smoke test failed" }
-          $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\RouterForge.lnk"
+          foreach ($exe in @($gui, $cli)) {
+            $p = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Executable smoke test failed: $exe" }
+          }
+          $startMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "RouterForge/RouterForge.lnk"
           if (!(Test-Path $startMenu)) { throw "Start menu shortcut was not created" }
-          & (Join-Path $installDir "unins000.exe") /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
-          if ($LASTEXITCODE -ne 0) { throw "Silent uninstall failed: $LASTEXITCODE" }
-          if (Test-Path $gui) { throw "GUI executable remained after uninstall" }
-          if (Test-Path $cli) { throw "CLI executable remained after uninstall" }
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($startMenu)
+          if ($shortcut.TargetPath -ne $gui) { throw "Incorrect shortcut target" }
+          $p = Start-Process -FilePath (Join-Path $installDir "unins000.exe") -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Silent uninstall failed: $($p.ExitCode)" }
+          if ((Test-Path $gui) -or (Test-Path $cli) -or (Test-Path $startMenu)) { throw "Application files or shortcut remained after uninstall" }
       - uses: actions/upload-artifact@v4
         with: { name: RouterForge-windows, path: dist/*.exe }
       - name: Point release tag at the tested source
