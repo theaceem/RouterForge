@@ -122,9 +122,9 @@ class Session:
         """Measure a proxy through Clash; unavailable proxies have no delay."""
         if not 100 <= timeout_ms <= 10000:
             raise ValueError("Invalid delay timeout")
-        path = ("/proxies/" + quote(name, safe="") + "/delay?timeout="
-                + str(timeout_ms) + "&url="
-                + quote("https://www.gstatic.com/generate_204", safe=""))
+        path = ("/proxies/" + quote(name, safe="") + "/delay?url="
+                + quote("https://www.gstatic.com/generate_204", safe="")
+                + "&timeout=" + str(timeout_ms))
         try:
             result = self.clash_request("GET", path)
         except StageError:
