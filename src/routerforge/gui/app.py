@@ -198,7 +198,109 @@ def dlg_field(key: str, widget: QWidget) -> QWidget:
     return w
 
 
-# ----------------------------------------------------------------- setup page
+
+
+# ----------------------------------------------------------------- dashboard / diagnostics
+class DashboardPage(Page):
+    """Plain-language entry point; actions lead to the existing, fully wired workflows."""
+    def __init__(self, win: "MainWindow"):
+        super().__init__()
+        self.win = win
+        root = QVBoxLayout(self)
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
+        root.addLayout(self.header("ui.home", "ui.home_sub"))
+        c, cl = card()
+        cl.addWidget(self.title("ui.quick_actions"))
+        row = QHBoxLayout()
+        self.setup_btn = QPushButton()
+        self.setup_btn.setObjectName("primary")
+        self.txt(self.setup_btn, "ui.setup")
+        self.setup_btn.clicked.connect(lambda: self.win.switch(1))
+        self.maint_btn = QPushButton()
+        self.txt(self.maint_btn, "ui.maint")
+        self.maint_btn.clicked.connect(lambda: self.win.switch(2))
+        self.diag_btn = QPushButton()
+        self.txt(self.diag_btn, "ui.diagnostics")
+        self.diag_btn.clicked.connect(lambda: self.win.switch(5))
+        row.addWidget(self.setup_btn)
+        row.addWidget(self.maint_btn)
+        row.addWidget(self.diag_btn)
+        row.addStretch(1)
+        cl.addLayout(row)
+        root.addWidget(c)
+        c2, l2 = card()
+        l2.addWidget(self.title("ui.current_router"))
+        self.router_state = label(t("ui.dashboard_hint"), "subtitle")
+        l2.addWidget(self.router_state)
+        self.refresh_btn = QPushButton()
+        self.txt(self.refresh_btn, "ui.open_diagnostics")
+        self.refresh_btn.clicked.connect(lambda: self.win.switch(5))
+        l2.addWidget(self.refresh_btn, 0, Qt.AlignLeft)
+        root.addWidget(c2)
+        root.addStretch(1)
+
+
+class DiagnosticsPage(Page):
+    """Explicit service diagnostics, separated from maintenance operations."""
+    def __init__(self, win: "MainWindow"):
+        super().__init__()
+        self.win = win
+        root = QVBoxLayout(self)
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
+        root.addLayout(self.header("ui.diagnostics", "ui.diagnostics_sub"))
+        c, cl = card()
+        cl.addWidget(self.title("ui.sec_conn"))
+        row = QHBoxLayout()
+        self.host = QLineEdit()
+        self.txt(self.host, "ui.host", "setPlaceholderText")
+        self.pw = QLineEdit()
+        self.pw.setEchoMode(QLineEdit.Password)
+        self.txt(self.pw, "ui.rootpw", "setPlaceholderText")
+        self.check_btn = QPushButton()
+        self.check_btn.setObjectName("primary")
+        self.txt(self.check_btn, "ui.run_diagnostics")
+        self.check_btn.clicked.connect(self.run)
+        row.addWidget(self.host, 1)
+        row.addWidget(self.pw, 1)
+        row.addWidget(self.check_btn)
+        cl.addLayout(row)
+        self.result = QPlainTextEdit()
+        self.result.setObjectName("log")
+        self.result.setReadOnly(True)
+        self.result.setMinimumHeight(190)
+        cl.addWidget(self.result)
+        root.addWidget(c)
+        root.addStretch(1)
+
+    def run(self):
+        self.check_btn.setEnabled(False)
+        host = self.host.text().strip()
+        passwords = [self.pw.text()]
+        def job():
+            with Session(self.win.settings, self.win.runtime.factory(), host, passwords) as session:
+                return session.status()
+        worker = CallWorker(job)
+        def done(data):
+            self.check_btn.setEnabled(True)
+            lines = [
+                f"Router: {data.get('model') or data.get('board') or '—'}",
+                f"OpenWrt: {data.get('openwrt') or '—'}",
+                f"Backend: {data.get('backend') or 'not detected'}",
+                f"Host: {data.get('host') or '—'}",
+                f"Service: {'RUNNING' if data.get('service_running') else ('STOPPED' if data.get('backend') else 'UNKNOWN')}",
+                f"Version: {data.get('version') or '—'}",
+            ]
+            self.result.setPlainText("\\n".join(lines))
+        def failed(err):
+            self.check_btn.setEnabled(True)
+            self.result.setPlainText("DIAGNOSTIC FAILED\\n" + err)
+        worker.done.connect(done)
+        worker.failed.connect(failed)
+        self.win.keep(worker)
+        worker.start()
+\n\n# ----------------------------------------------------------------- setup page
 class StepRow(QFrame):
     """One stage of the setup: status mark, name, optional detail line, elapsed time."""
 
@@ -1209,12 +1311,14 @@ class MainWindow(QMainWindow):
         brand.addStretch(1)
         sl.addLayout(brand)
         self.stack = QStackedWidget()
+        self.dashboard = DashboardPage(self)
         self.setup = SetupPage(self)
         self.maintenance = MaintenancePage(self)
         self.snapshots = SnapshotsPage(self)
         self.prefs = SettingsPage(self)
-        self.pages = [self.setup, self.maintenance, self.snapshots, self.prefs]
-        self.nav_keys = ["ui.setup", "ui.maint", "ui.snaps", "ui.settings"]
+        self.diagnostics = DiagnosticsPage(self)
+        self.pages = [self.dashboard, self.setup, self.maintenance, self.snapshots, self.prefs, self.diagnostics]
+        self.nav_keys = ["ui.home", "ui.setup", "ui.maint", "ui.snaps", "ui.settings", "ui.diagnostics"]
         group = QButtonGroup(self)
         group.setExclusive(True)
         self.nav = []
@@ -1256,7 +1360,7 @@ class MainWindow(QMainWindow):
 
     def switch(self, i: int):
         self.stack.setCurrentIndex(i)
-        if i == 2:
+        if i == 3:
             self.snapshots.reload()
 
     def keep(self, worker):
