@@ -101,7 +101,7 @@ class Session:
         script = PRELUDE + r"""
 updated=0
 failed=0
-for s in $(uci -q show forkop 2>/dev/null | sed -n 's/^forkop\\.\\([^.=]*\\)=subscription_url$/\\1/p'); do
+for s in $(uci -q show forkop 2>/dev/null | sed -n 's/^forkop\.\([^.=]*\)=subscription_url$/\1/p'); do
     url=$(uci -q get forkop.$s.url 2>/dev/null)
     case "$url" in http://*|https://*) ;; *) continue ;; esac
     tag=$(uci -q get forkop.$s.tag 2>/dev/null)
@@ -120,7 +120,7 @@ done
 echo "RF_SUMMARY:$updated:$failed"
 """
         code, out = self.tr.run(script, timeout=150)
-        summary = re.search(r"RF_SUMMARY:(\\d+):(\\d+)", out)
+        summary = re.search(r"RF_SUMMARY:(\d+):(\d+)", out)
         if code != 0 or not summary:
             raise StageError("Forkop did not return a subscription update result", out[-1500:])
         updated, failed = map(int, summary.groups())
