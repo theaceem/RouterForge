@@ -93,6 +93,41 @@ class Session:
             raise StageError(t("apply.fail"), t("hint.apply"))
 
     # ---- operations -----------------------------------------------
+    def update_subscriptions(self) -> dict:
+        """Refresh all remote Forkop subscription providers through its allowlisted Clash API."""
+        b = self.need_backend()
+        if b.name != "forkop":
+            raise StageError("Manual subscription refresh is currently supported for Forkop only")
+        script = PRELUDE + r"""
+updated=0
+failed=0
+for s in $(uci -q show forkop 2>/dev/null | sed -n 's/^forkop\\.\\([^.=]*\\)=subscription_url$/\\1/p'); do
+    url=$(uci -q get forkop.$s.url 2>/dev/null)
+    case "$url" in http://*|https://*) ;; *) continue ;; esac
+    tag=$(uci -q get forkop.$s.tag 2>/dev/null)
+    [ -n "$tag" ] || tag="$s"
+    case "$tag" in *[!A-Za-z0-9._-]*|'') echo "RF_FAILED:$s:invalid provider tag"; failed=$((failed + 1)); continue ;; esac
+    reply=$(forkop clash_api PUT "/providers/proxies/$tag" 2>&1)
+    rc=$?
+    if [ "$rc" = 0 ] && echo "$reply" | grep -q '"status":204'; then
+        echo "RF_UPDATED:$tag"
+        updated=$((updated + 1))
+    else
+        echo "RF_FAILED:$tag:$reply"
+        failed=$((failed + 1))
+    fi
+done
+echo "RF_SUMMARY:$updated:$failed"
+"""
+        code, out = self.tr.run(script, timeout=150)
+        summary = re.search(r"RF_SUMMARY:(\\d+):(\\d+)", out)
+        if code != 0 or not summary:
+            raise StageError("Forkop did not return a subscription update result", out[-1500:])
+        updated, failed = map(int, summary.groups())
+        if updated == 0 and failed == 0:
+            raise StageError("No remote Forkop subscriptions were found")
+        return {"updated": updated, "failed": failed, "output": out}
+
     def current_vpn_source(self) -> str:
         """Read the active VPN link/subscription from the router's UCI configuration."""
         b = self.need_backend()
