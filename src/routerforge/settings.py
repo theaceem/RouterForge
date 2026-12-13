@@ -97,6 +97,8 @@ class Settings:
             errs.append(f"unknown timezone: {self.timezone}")
         if self.backend not in ("forkop", "podkop"):
             errs.append(f"unknown backend: {self.backend}")
+        if self.subscription_update_interval not in ("15m", "30m", "1h", "3h", "6h", "12h", "24h"):
+            errs.append("invalid subscription update interval")
         try:
             ipaddress.ip_interface(f"{self.lan_ip}/{self.lan_prefix}")
         except ValueError:
