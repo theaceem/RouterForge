@@ -52,6 +52,7 @@ class GuiLiveSettings(unittest.TestCase):
         s = Settings(data_dir=tempfile.mkdtemp(), language="en", theme="dark")
         win = MainWindow(s, Runtime(demo=True), "dark")
         try:
+            self.assertEqual([b.text() for b in win.nav], ["Home", "Setup", "Maintenance", "Snapshots", "Settings", "Diagnostics"])
             self.assertEqual(win.nav[1].text(), "Setup")
             win.prefs.lang.setCurrentIndex(win.prefs.lang.findData("ru"))
             win.prefs.theme.setCurrentIndex(win.prefs.theme.findData("light"))
