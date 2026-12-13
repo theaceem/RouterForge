@@ -381,6 +381,12 @@ class DashboardPage(Page):
                 saved = {}
             favorite = QPushButton("★ / ☆")
             only_favorites = QCheckBox("Избранное" if self.win.settings.lang == "ru" else "Favorites")
+            page = 0
+            page_size = 50
+            prev_page = QPushButton("←")
+            next_page = QPushButton("→")
+            page_label = QLabel()
+            current_label = QLabel()
             def key():
                 return json.dumps([rid, group.currentText()], ensure_ascii=False)
             def favorites():
@@ -392,9 +398,16 @@ class DashboardPage(Page):
                 servers.clear()
                 data = groups[group.currentText()]
                 stars = favorites()
-                for name in sorted(data["members"], key=lambda n: (n not in stars, n.casefold())):
-                    if search.text().casefold() not in name.casefold() or (only_favorites.isChecked() and name not in stars):
-                        continue
+                nonlocal page
+                names = [n for n in sorted(data["members"], key=lambda n: (n not in stars, n.casefold()))
+                         if search.text().casefold() in n.casefold() and (not only_favorites.isChecked() or n in stars)]
+                pages = max(1, (len(names) + page_size - 1) // page_size)
+                page = min(max(0, page), pages - 1)
+                page_label.setText(f"{page + 1} / {pages} · {len(names)}")
+                prev_page.setEnabled(page > 0)
+                next_page.setEnabled(page + 1 < pages)
+                current_label.setText(("Текущий: " if self.win.settings.lang == "ru" else "Current: ") + data["current"])
+                for name in names[page * page_size:(page + 1) * page_size]:
                     item = QListWidgetItem(("★ " if name in stars else "") + name)
                     item.setData(Qt.UserRole, name)
                     servers.addItem(item)
@@ -417,11 +430,27 @@ class DashboardPage(Page):
                     message(dlg, str(exc), True)
                 populate()
             favorite.clicked.connect(toggle_favorite)
-            only_favorites.toggled.connect(populate)
-            group.currentTextChanged.connect(lambda: (servers.clear(), populate()))
-            search.textChanged.connect(populate)
-            for widget in (group, search, only_favorites, servers, favorite):
+            def reset_page(*_):
+                nonlocal page
+                page = 0
+                servers.clear()
+                populate()
+            def move_page(delta):
+                nonlocal page
+                page += delta
+                servers.clear()
+                populate()
+            only_favorites.toggled.connect(reset_page)
+            group.currentTextChanged.connect(reset_page)
+            search.textChanged.connect(reset_page)
+            prev_page.clicked.connect(lambda: move_page(-1))
+            next_page.clicked.connect(lambda: move_page(1))
+            for widget in (group, current_label, search, only_favorites, servers, favorite):
                 layout.addWidget(widget)
+            navigation = QHBoxLayout()
+            for widget in (prev_page, page_label, next_page):
+                navigation.addWidget(widget)
+            layout.addLayout(navigation)
             buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
             buttons.accepted.connect(dlg.accept)
             buttons.rejected.connect(dlg.reject)
