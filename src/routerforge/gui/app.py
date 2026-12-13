@@ -233,12 +233,48 @@ class DashboardPage(Page):
         l2.addWidget(self.title("ui.current_router"))
         self.router_state = label(t("ui.dashboard_hint"), "subtitle")
         l2.addWidget(self.router_state)
+        row = QHBoxLayout()
+        self.host = QLineEdit()
+        self.txt(self.host, "ui.host", "setPlaceholderText")
+        self.pw = QLineEdit()
+        self.pw.setEchoMode(QLineEdit.Password)
+        self.txt(self.pw, "ui.rootpw", "setPlaceholderText")
         self.refresh_btn = QPushButton()
-        self.txt(self.refresh_btn, "ui.open_diagnostics")
-        self.refresh_btn.clicked.connect(lambda: self.win.switch(3))
-        l2.addWidget(self.refresh_btn, 0, Qt.AlignLeft)
+        self.txt(self.refresh_btn, "ui.connect")
+        self.refresh_btn.clicked.connect(self.refresh)
+        row.addWidget(self.host, 1)
+        row.addWidget(self.pw, 1)
+        row.addWidget(self.refresh_btn)
+        l2.addLayout(row)
         root.addWidget(c2)
         root.addStretch(1)
+
+    def refresh(self):
+        host, password = self.host.text().strip(), self.pw.text()
+        self.refresh_btn.setEnabled(False)
+        def job():
+            with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
+                return session.status()
+        worker = CallWorker(job)
+        def done(st):
+            self.refresh_btn.setEnabled(True)
+            self.router_state.setText(" · ".join([
+                str(st.get("model") or st.get("board") or "—"),
+                str(st.get("host") or "—"),
+                str(st.get("openwrt") or "—"),
+                str(st.get("backend") or "—"),
+                t("ui.svc_on" if st.get("service_running") else "ui.svc_off") if st.get("backend") else "—",
+            ]))
+            for page in (self.win.maintenance, self.win.diagnostics):
+                page.host.setText(st.get("host") or host)
+                page.pw.setText(password)
+        def failed(err):
+            self.refresh_btn.setEnabled(True)
+            self.router_state.setText(err)
+        worker.done.connect(done)
+        worker.failed.connect(failed)
+        self.win.keep(worker)
+        worker.start()
 
 
 class DiagnosticsPage(Page):
@@ -292,10 +328,10 @@ class DiagnosticsPage(Page):
                 f"Service: {'RUNNING' if data.get('service_running') else ('STOPPED' if data.get('backend') else 'UNKNOWN')}",
                 f"Version: {data.get('version') or '—'}",
             ]
-            self.result.setPlainText("\\n".join(lines))
+            self.result.setPlainText("\n".join(lines))
         def failed(err):
             self.check_btn.setEnabled(True)
-            self.result.setPlainText("DIAGNOSTIC FAILED\\n" + err)
+            self.result.setPlainText("DIAGNOSTIC FAILED\n" + err)
         worker.done.connect(done)
         worker.failed.connect(failed)
         self.win.keep(worker)
