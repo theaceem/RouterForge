@@ -41,13 +41,18 @@ class MaintenanceTests(unittest.TestCase):
 
     def test_manual_subscription_refresh_uses_forkop_clash_api(self):
         r, s, pw = setup_router()
+        import json
+        providers = {"sub1": {"vehicleType": "HTTP"}, "local": {"vehicleType": "File"}}
         with self.open(r, s, pw) as m:
-            with patch.object(m.tr, "run", return_value=(0, "RF_UPDATED:sub1\\nRF_SUMMARY:1:0\\n")) as run:
+            with patch.object(m.tr, "run", side_effect=[
+                (0, json.dumps({"status": 200, "body": json.dumps({"providers": providers})})),
+                (0, json.dumps({"status": 204, "body": ""})),
+            ]) as run:
                 result = m.update_subscriptions()
         self.assertEqual((result["updated"], result["failed"]), (1, 0))
-        script = run.call_args.args[0]
-        self.assertIn('forkop clash_api PUT "/providers/proxies/$tag"', script)
-        self.assertIn("subscription_url", script)
+        self.assertEqual(run.call_count, 2)
+        self.assertIn("forkop clash_api GET /providers/proxies", run.call_args_list[0].args[0])
+        self.assertIn("forkop clash_api PUT /providers/proxies/sub1", run.call_args_list[1].args[0])
 
     def test_change_server(self):
         r, s, pw = setup_router()
