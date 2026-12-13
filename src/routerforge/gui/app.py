@@ -381,6 +381,9 @@ class DashboardPage(Page):
                 saved = {}
             favorite = QPushButton("★ / ☆")
             only_favorites = QCheckBox("Избранное" if self.win.settings.lang == "ru" else "Favorites")
+            delays = {}
+            ping = QPushButton("Пинг страницы" if self.win.settings.lang == "ru" else "Ping page")
+            sort_delay = QCheckBox("По задержке" if self.win.settings.lang == "ru" else "By latency")
             page = 0
             page_size = 50
             prev_page = QPushButton("←")
@@ -399,7 +402,7 @@ class DashboardPage(Page):
                 data = groups[group.currentText()]
                 stars = favorites()
                 nonlocal page
-                names = [n for n in sorted(data["members"], key=lambda n: (n not in stars, n.casefold()))
+                names = [n for n in sorted(data["members"], key=lambda n: (n not in stars, delays.get((group.currentText(), n), float("inf")) if sort_delay.isChecked() and delays.get((group.currentText(), n)) is not None else float("inf"), n.casefold()))
                          if search.text().casefold() in n.casefold() and (not only_favorites.isChecked() or n in stars)]
                 pages = max(1, (len(names) + page_size - 1) // page_size)
                 page = min(max(0, page), pages - 1)
@@ -409,6 +412,10 @@ class DashboardPage(Page):
                 current_label.setText(("Текущий: " if self.win.settings.lang == "ru" else "Current: ") + data["current"])
                 for name in names[page * page_size:(page + 1) * page_size]:
                     item = QListWidgetItem(("★ " if name in stars else "") + name)
+                    latency_key = (group.currentText(), name)
+                    if latency_key in delays:
+                        delay = delays[latency_key]
+                        item.setText(item.text() + (f"  ·  {delay} ms" if delay is not None else "  ·  —"))
                     item.setData(Qt.UserRole, name)
                     servers.addItem(item)
                     if name == (selected or data["current"]):
@@ -440,12 +447,41 @@ class DashboardPage(Page):
                 page += delta
                 servers.clear()
                 populate()
+            def ping_page():
+                from concurrent.futures import ThreadPoolExecutor
+                group_name = group.currentText()
+                names = [servers.item(i).data(Qt.UserRole) for i in range(servers.count())]
+                if not names:
+                    return
+                ping.setEnabled(False)
+                def measure(name):
+                    with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
+                        if session.host != host or session.rid != rid:
+                            raise StageError("Router identity changed")
+                        return session.server_delay(name)
+                def job():
+                    with ThreadPoolExecutor(max_workers=4) as pool:
+                        return dict(zip(names, pool.map(measure, names)))
+                def completed(values):
+                    delays.update({(group_name, n): v for n, v in values.items()})
+                    ping.setEnabled(True)
+                    populate()
+                def ping_failed(err):
+                    ping.setEnabled(True)
+                    message(dlg, err, True)
+                task = CallWorker(job)
+                task.done.connect(completed)
+                task.failed.connect(ping_failed)
+                self.win.keep(task)
+                task.start()
+            ping.clicked.connect(ping_page)
+            sort_delay.toggled.connect(reset_page)
             only_favorites.toggled.connect(reset_page)
             group.currentTextChanged.connect(reset_page)
             search.textChanged.connect(reset_page)
             prev_page.clicked.connect(lambda: move_page(-1))
             next_page.clicked.connect(lambda: move_page(1))
-            for widget in (group, current_label, search, only_favorites, servers, favorite):
+            for widget in (group, current_label, search, only_favorites, sort_delay, servers, favorite, ping):
                 layout.addWidget(widget)
             navigation = QHBoxLayout()
             for widget in (prev_page, page_label, next_page):
