@@ -45,7 +45,7 @@ Flashing **from stock firmware** is model specific and is not automated in gener
 shows the model's instructions and continues automatically once OpenWrt is running. See
 [docs/ADD_A_DEVICE.md](docs/ADD_A_DEVICE.md).
 
-## Honest status (v2.0.0-alpha)
+## Honest status (v2.0.0-alpha.4)
 | Part | State |
 |---|---|
 | Core, snapshots, rollback, maintenance, firmware catalog | implemented, **70 automated tests on a router emulator** that runs the real shell scripts |
