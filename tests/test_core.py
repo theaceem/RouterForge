@@ -44,6 +44,10 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(Settings(subscription_update_interval="15m").validate(), [])
         self.assertIn("invalid subscription update interval", Settings(subscription_update_interval="2m").validate())
 
+    def test_dashboard_refresh_interval_validation(self):
+        self.assertEqual(Settings(dashboard_refresh_interval="30s").validate(), [])
+        self.assertIn("invalid dashboard refresh interval", Settings(dashboard_refresh_interval="2s").validate())
+
 
 class LinkTests(unittest.TestCase):
     def test_vless_reality(self):
