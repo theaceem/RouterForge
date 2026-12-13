@@ -454,9 +454,6 @@ class SetupPage(Page):
         self.win = win
         self.worker = None
         self.servers: list = []
-        self.server_page = 0
-        self.server_page_size = 50
-        self.server_filter = ""
         self.t_start = 0.0
         self.stage_started: dict = {}
         self.report_dir = ""
@@ -493,32 +490,13 @@ class SetupPage(Page):
         self.server = QComboBox()
         self.server.addItem("", "")
         self.bind(lambda: self.server.setItemText(0, t("ui.no_servers") if self._no_servers else t("ui.server_auto")))
-        self.server_search = QLineEdit()
-        self.txt(self.server_search, "ui.search_servers", "setPlaceholderText")
-        self.server_search.textChanged.connect(self.filter_servers)
-        self.server_prev = QPushButton("‹")
-        self.server_prev.setFixedWidth(36)
-        self.server_prev.clicked.connect(lambda: self.change_server_page(-1))
-        self.server_next = QPushButton("›")
-        self.server_next.setFixedWidth(36)
-        self.server_next.clicked.connect(lambda: self.change_server_page(1))
-        self.server_page_label = label("", "helper", False)
-        pager = QHBoxLayout()
-        pager.addWidget(self.server_prev)
-        pager.addWidget(self.server_page_label, 1)
-        pager.addWidget(self.server_next)
         self.load_btn = QPushButton()
         self.txt(self.load_btn, "ui.load_servers")
         self.load_btn.clicked.connect(self.load_servers)
         srow.addWidget(self.server, 1)
         srow.addWidget(self.load_btn)
         srow_box = QWidget()
-        box_layout = QVBoxLayout(srow_box)
-        box_layout.setContentsMargins(0, 0, 0, 0)
-        box_layout.setSpacing(6)
-        box_layout.addWidget(self.server_search)
-        box_layout.addLayout(srow)
-        box_layout.addLayout(pager)
+        srow_box.setLayout(srow)
         srow.setContentsMargins(0, 0, 0, 0)
         l1.addWidget(self.field("ui.server", srow_box))
         l1.addWidget(ServerPicker(self.server))
@@ -764,42 +742,10 @@ class SetupPage(Page):
         self.load_btn.setEnabled(True)
         self.servers = list(src.servers)
         self._no_servers = not self.servers
-        self.server_page = 0
-        self.render_server_page()
-
-    def filter_servers(self, value: str):
-        self.server_filter = value.strip().casefold()
-        self.server_page = 0
-        self.render_server_page()
-
-    def change_server_page(self, delta: int):
-        total = len(self.filtered_servers())
-        pages = max(1, (total + self.server_page_size - 1) // self.server_page_size)
-        self.server_page = max(0, min(pages - 1, self.server_page + delta))
-        self.render_server_page()
-
-    def filtered_servers(self):
-        if not self.server_filter:
-            return self.servers
-        return [s for s in self.servers if self.server_filter in s.label.casefold()]
-
-    def render_server_page(self):
-        filtered = self.filtered_servers()
-        pages = max(1, (len(filtered) + self.server_page_size - 1) // self.server_page_size)
-        self.server_page = min(self.server_page, pages - 1)
-        selected = self.server.currentData() if self.server.count() else ""
-        self.server.blockSignals(True)
         self.server.clear()
-        self.server.addItem(t("ui.server_auto") if not self._no_servers else t("ui.no_servers"), "")
-        start = self.server_page * self.server_page_size
-        for server in filtered[start:start + self.server_page_size]:
+        self.server.addItem(t("ui.no_servers") if self._no_servers else t("ui.server_auto"), "")
+        for server in self.servers:
             self.server.addItem(server.label, server.raw)
-        idx = self.server.findData(selected)
-        self.server.setCurrentIndex(idx if idx >= 0 else 0)
-        self.server.blockSignals(False)
-        self.server_page_label.setText(t("ui.server_page", page=self.server_page + 1, pages=pages, count=len(filtered)))
-        self.server_prev.setEnabled(self.server_page > 0)
-        self.server_next.setEnabled(self.server_page + 1 < pages)
 
     def _keep(self, worker):
         self.win.keep(worker)
@@ -933,7 +879,7 @@ class ServerPicker(QWidget):
         self.page = 0
         layout = QVBoxLayout(self)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search / Поиск")
+        self.search.setPlaceholderText(t("ui.search_servers"))
         layout.addWidget(self.search)
         self.grid = QGridLayout()
         layout.addLayout(self.grid)
