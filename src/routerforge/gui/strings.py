@@ -20,6 +20,7 @@ UI = {
  "ui.load_servers": ("Load servers", "Загрузить серверы"),
  "ui.server": ("Server", "Сервер"),
  "ui.sub_update": ("Subscription refresh interval", "Интервал обновления подписки"),
+ "ui.dashboard_refresh": ("Dashboard auto-refresh", "Автообновление главной"),
  "ui.search_servers": ("Search servers…", "Поиск серверов…"),
  "ui.server_page": ("Page {page}/{pages} · {count} servers", "Страница {page}/{pages} · серверов: {count}"),
  "ui.server_auto": ("Automatic (the router picks the fastest)", "Автоматически (роутер выберет быстрый)"),
