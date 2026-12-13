@@ -56,6 +56,7 @@ class Settings:
     lan_prefix: int = 24
     install_ref: str = "main"         # git ref of the backend installer (pin a tag for reproducibility)
     subscription_update_interval: str = "1h"  # Forkop native subscription refresh interval
+    dashboard_refresh_interval: str = "off"  # automatic router status refresh: off, 15s, 30s, 1m, 5m
     openwrt_version: str = ""         # "" = latest stable from downloads.openwrt.org
     encrypt_secrets: bool = False
     random_root_password: bool = True
@@ -99,6 +100,8 @@ class Settings:
             errs.append(f"unknown backend: {self.backend}")
         if self.subscription_update_interval not in ("15m", "30m", "1h", "3h", "6h", "12h", "24h"):
             errs.append("invalid subscription update interval")
+        if self.dashboard_refresh_interval not in ("off", "15s", "30s", "1m", "5m"):
+            errs.append("invalid dashboard refresh interval")
         try:
             ipaddress.ip_interface(f"{self.lan_ip}/{self.lan_prefix}")
         except ValueError:
