@@ -12,7 +12,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import __version__, exclusions, links
 from ..backends import get_backend
@@ -222,7 +222,7 @@ class DashboardPage(Page):
         self.maint_btn.clicked.connect(lambda: self.win.switch(2))
         self.diag_btn = QPushButton()
         self.txt(self.diag_btn, "ui.diagnostics")
-        self.diag_btn.clicked.connect(lambda: self.win.switch(5))
+        self.diag_btn.clicked.connect(lambda: self.win.switch(3))
         row.addWidget(self.setup_btn)
         row.addWidget(self.maint_btn)
         row.addWidget(self.diag_btn)
@@ -235,7 +235,7 @@ class DashboardPage(Page):
         l2.addWidget(self.router_state)
         self.refresh_btn = QPushButton()
         self.txt(self.refresh_btn, "ui.open_diagnostics")
-        self.refresh_btn.clicked.connect(lambda: self.win.switch(5))
+        self.refresh_btn.clicked.connect(lambda: self.win.switch(3))
         l2.addWidget(self.refresh_btn, 0, Qt.AlignLeft)
         root.addWidget(c2)
         root.addStretch(1)
@@ -1033,21 +1033,13 @@ class SnapshotsPage(Page):
         self.txt(refresh, "ui.refresh")
         refresh.clicked.connect(self.reload)
         root.addLayout(self.header("ui.snaps", "ui.snaps_sub", refresh))
-        self.table = QTableWidget(0, 4)
-        self.bind(lambda: self.table.setHorizontalHeaderLabels(
+        self.table = QTreeWidget()
+        self.table.setColumnCount(4)
+        self.bind(lambda: self.table.setHeaderLabels(
             [t("ui.col_snapshot"), t("ui.col_reason"), t("ui.col_router"), t("ui.col_files")]))
-        hh = self.table.horizontalHeader()
-        for i in range(3):
-            hh.setSectionResizeMode(i, QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(3, QHeaderView.Stretch)
-        hh.setHighlightSections(False)
-        self.table.verticalHeader().setVisible(False)
-        self.table.setShowGrid(False)
+        self.table.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.table.setAlternatingRowColors(True)
-        self.table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table.setSelectionMode(QTableWidget.SingleSelection)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        root.addWidget(self.table, 1)
+                root.addWidget(self.table, 1)
         self.empty = self.txt(label("", "subtitle", False), "ui.snaps_empty")
         self.empty.setAlignment(Qt.AlignCenter)
         root.addWidget(self.empty, 1)
@@ -1065,27 +1057,42 @@ class SnapshotsPage(Page):
         row.addStretch(1)
         root.addLayout(row)
         root.addWidget(self.txt(label("", "helper"), "ui.snap_hint"))
+        self.table.itemSelectionChanged.connect(self.selection_changed)
         self.reload()
 
     def reload(self):
         self.snaps = list_snapshots(self.win.settings.root)
-        self.table.setRowCount(len(self.snaps))
-        for i, s in enumerate(self.snaps):
-            r = s.manifest.get("router", {})
-            cells = (s.name, s.reason, r.get("MODEL") or r.get("BOARD", ""), ", ".join(sorted(s.files)))
-            for j, txt in enumerate(cells):
-                self.table.setItem(i, j, QTableWidgetItem(txt))
+        self.table.clear()
+        routers, dates = {}, {}
+        for i, snap in enumerate(self.snaps):
+            info = snap.manifest.get("router", {})
+            rid = snap.manifest.get("router_id") or snap.dir.parent.name
+            model = info.get("MODEL") or info.get("BOARD") or rid
+            if rid not in routers:
+                routers[rid] = QTreeWidgetItem(self.table, [f"{rid} · {model}"])
+            day = snap.taken_at[:10] or snap.name[:10]
+            key = (rid, day)
+            if key not in dates:
+                dates[key] = QTreeWidgetItem(routers[rid], [day])
+            item = QTreeWidgetItem(dates[key], [snap.name, snap.reason, model, ", ".join(sorted(snap.files))])
+            item.setData(0, Qt.UserRole, i)
         has = bool(self.snaps)
         self.table.setVisible(has)
         self.empty.setVisible(not has)
-        self.b_cfg.setEnabled(has)
-        self.b_full.setEnabled(has)
+        self.table.expandToDepth(1)
+        self.selection_changed()
+
+    def selection_changed(self):
+        items = self.table.selectedItems()
+        valid = bool(items and items[0].data(0, Qt.UserRole) is not None)
+        self.b_cfg.setEnabled(valid)
+        self.b_full.setEnabled(valid)
 
     def restore(self, full: bool):
-        rows = self.table.selectionModel().selectedRows()
-        if not rows:
+        items = self.table.selectedItems()
+        if not items or items[0].data(0, Qt.UserRole) is None:
             return
-        snap = self.snaps[rows[0].row()]
+        snap = self.snaps[items[0].data(0, Qt.UserRole)]
         if QMessageBox.question(self, "RouterForge", f"{t('ui.confirm_restore')}\n{snap.name}") != QMessageBox.Yes:
             return
         self.win.maintenance.run_op(t("ui.snaps"), lambda m: m.rollback(snap, full=full))
@@ -1317,8 +1324,8 @@ class MainWindow(QMainWindow):
         self.snapshots = SnapshotsPage(self)
         self.prefs = SettingsPage(self)
         self.diagnostics = DiagnosticsPage(self)
-        self.pages = [self.dashboard, self.setup, self.maintenance, self.snapshots, self.prefs, self.diagnostics]
-        self.nav_keys = ["ui.home", "ui.setup", "ui.maint", "ui.snaps", "ui.settings", "ui.diagnostics"]
+        self.pages = [self.dashboard, self.setup, self.maintenance, self.diagnostics, self.snapshots, self.prefs]
+        self.nav_keys = ["ui.home", "ui.setup", "ui.maint", "ui.diagnostics", "ui.snaps", "ui.settings"]
         group = QButtonGroup(self)
         group.setExclusive(True)
         self.nav = []
@@ -1360,7 +1367,8 @@ class MainWindow(QMainWindow):
 
     def switch(self, i: int):
         self.stack.setCurrentIndex(i)
-        if i == 3:
+        self.nav[i].setChecked(True)
+        if i == 4:
             self.snapshots.reload()
 
     def keep(self, worker):
