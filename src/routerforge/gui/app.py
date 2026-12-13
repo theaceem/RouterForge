@@ -11,7 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QRectF, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                               QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
+                               QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -324,7 +324,7 @@ class DashboardPage(Page):
         def job():
             with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
                 if session.host != host:
-                    raise StageError(t("ui.router_changed"))
+                    raise StageError("Router address changed")
                 return session.update_subscriptions()
         worker = CallWorker(job)
         def done(result):
@@ -351,18 +351,62 @@ class DashboardPage(Page):
         def job():
             with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
                 if session.host != host:
-                    raise StageError(t("ui.router_changed"))
-                return session.current_vpn_source(), session.rid
-        worker = CallWorker(job)
-        def done(result):
-            self.change_btn.setEnabled(True)
-            source, rid = result
-            # The existing set_vpn path replaces a subscription with a single link.
-            # Do not silently destroy the subscription from the dashboard.
-            message(self, t("ui.safe_switch_pending"), True)
+                    raise StageError("Router address changed")
+                return session.server_groups(), session.rid
         def failed(err):
             self.change_btn.setEnabled(True)
             message(self, err, True)
+        def done(result):
+            self.change_btn.setEnabled(True)
+            groups, rid = result
+            if not groups:
+                message(self, "No selectable Forkop groups found", True)
+                return
+            dlg = QDialog(self)
+            dlg.setWindowTitle(t("ui.change_vpn"))
+            layout = QVBoxLayout(dlg)
+            group = QComboBox()
+            group.addItems(list(groups))
+            search = QLineEdit()
+            search.setPlaceholderText("Search / Поиск")
+            servers = QListWidget()
+            def populate():
+                servers.clear()
+                data = groups[group.currentText()]
+                for name in data["members"]:
+                    if search.text().casefold() in name.casefold():
+                        item = QListWidgetItem(name)
+                        servers.addItem(item)
+                        if name == data["current"]:
+                            servers.setCurrentItem(item)
+            group.currentTextChanged.connect(populate)
+            search.textChanged.connect(populate)
+            for widget in (group, search, servers):
+                layout.addWidget(widget)
+            buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            buttons.accepted.connect(dlg.accept)
+            buttons.rejected.connect(dlg.reject)
+            layout.addWidget(buttons)
+            populate()
+            dlg.resize(600, 450)
+            if not dlg.exec() or not servers.currentItem():
+                return
+            selected_group, selected_name = group.currentText(), servers.currentItem().text()
+            self.change_btn.setEnabled(False)
+            def switch():
+                with Session(self.win.settings, self.win.runtime.factory(), host, [password]) as session:
+                    if session.host != host or session.rid != rid:
+                        raise StageError("Router identity changed")
+                    session.select_server(selected_group, selected_name)
+            def switched(_):
+                self.change_btn.setEnabled(True)
+                self.refresh()
+            task = CallWorker(switch)
+            task.done.connect(switched)
+            task.failed.connect(failed)
+            self.win.keep(task)
+            task.start()
+        worker = CallWorker(job)
         worker.done.connect(done)
         worker.failed.connect(failed)
         self.win.keep(worker)

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import re
+import json
+import shlex
+from urllib.parse import quote
 
 from . import exclusions, links
 from .backends import Backend, VpnSpec, detect_installed, get_backend
@@ -93,6 +96,36 @@ class Session:
             raise StageError(t("apply.fail"), t("hint.apply"))
 
     # ---- operations -----------------------------------------------
+    def clash_request(self, method, path, body=None):
+        if self.need_backend().name != "forkop":
+            raise StageError("Forkop Clash API is required")
+        args = ["forkop", "clash_api", method, path]
+        if body is not None:
+            args.append(json.dumps(body, ensure_ascii=False))
+        code, out = self.tr.run(PRELUDE + " ".join(map(shlex.quote, args)) + "\n", timeout=60)
+        try:
+            reply = json.loads(out.strip())
+            if code != 0 or not 200 <= int(reply["status"]) < 300:
+                raise ValueError()
+            return json.loads(reply["body"]) if reply.get("body") else {}
+        except (ValueError, KeyError, TypeError):
+            raise StageError("Forkop Clash API request failed") from None
+
+    def server_groups(self):
+        proxies = self.clash_request("GET", "/proxies").get("proxies", {})
+        return {name: {"current": p.get("now", ""), "members": p["all"]}
+                for name, p in proxies.items()
+                if isinstance(p, dict) and str(p.get("type", "")).lower() == "selector"
+                and isinstance(p.get("all"), list) and p["all"]}
+
+    def select_server(self, group, name):
+        groups = self.server_groups()
+        if group not in groups or name not in groups[group]["members"]:
+            raise StageError("Server is no longer available in this group")
+        self.clash_request("PUT", "/proxies/" + quote(group, safe=""), {"name": name})
+        if self.server_groups().get(group, {}).get("current") != name:
+            raise StageError("Could not verify the selected server")
+
     def update_subscriptions(self) -> dict:
         """Refresh all remote Forkop subscription providers through its allowlisted Clash API."""
         b = self.need_backend()
