@@ -1341,8 +1341,9 @@ class SettingsPage(Page):
             return cl
 
         grid_card("ui.sec_interface", (("ui.language", self.lang), ("ui.theme", self.theme)))
-        grid_card("ui.sec_router", (("ui.country", self.country), ("ui.timezone", self.tz), ("ui.lan", self.lan),
+        router_card = grid_card("ui.sec_router", (("ui.country", self.country), ("ui.timezone", self.tz), ("ui.lan", self.lan),
                                     ("ui.backend", self.backend), ("ui.preset", self.preset), ("ui.sub_update", self.sub_update), ("ui.dashboard_refresh", self.dashboard_refresh)))
+        router_card.addWidget(self.txt(label("", "helper"), "ui.forkop_update_note"))
         sec = grid_card("ui.sec_security", ())
         sec.addWidget(self.encrypt)
         sec.addWidget(self.pass_edit)
@@ -1367,6 +1368,7 @@ class SettingsPage(Page):
         root.addLayout(bar)
 
         self.country.currentIndexChanged.connect(self.country_changed)
+        self.backend.currentIndexChanged.connect(self.backend_changed)
         self.load(s)
 
     def _combo_names(self):
@@ -1388,8 +1390,13 @@ class SettingsPage(Page):
         self._select(self.backend, s.backend)
         self._select(self.sub_update, s.subscription_update_interval)
         self._select(self.dashboard_refresh, s.dashboard_refresh_interval)
+        self.backend_changed()
         self.encrypt.setChecked(s.encrypt_secrets)
         self.pass_edit.setVisible(s.encrypt_secrets)
+
+    def backend_changed(self):
+        is_forkop = self.backend.currentData() == "forkop"
+        self.sub_update.setEnabled(is_forkop)
 
     def country_changed(self):
         info = countries().get(self.country.currentData())
