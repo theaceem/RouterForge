@@ -27,7 +27,7 @@ jobs:
           if ("${{ github.ref_type }}" -eq "tag") {
             $version = "${{ github.ref_name }}".TrimStart('v')
           } else {
-            $version = "2.0.0-alpha.4"
+            $version = "2.0.1"
           }
           iscc "/DAppVersion=$version" packaging/installer.iss
       - name: Smoke-test Windows installer, shortcuts and uninstall
@@ -54,4 +54,4 @@ jobs:
         with: { name: RouterForge-windows, path: dist/*.exe }
       - uses: softprops/action-gh-release@v2
         if: github.ref_type == 'tag'
-        with: { files: "dist/*.exe", tag_name: "${{ github.ref_name }}", prerelease: true, make_latest: false, generate_release_notes: true }
+        with: { files: "dist/*.exe", tag_name: "${{ github.ref_name }}", prerelease: false, make_latest: true, generate_release_notes: true }
