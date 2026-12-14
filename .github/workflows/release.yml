@@ -47,9 +47,18 @@ jobs:
           if (!(Test-Path $startMenu)) { throw "Start menu shortcut was not created" }
           $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($startMenu)
           if ($shortcut.TargetPath -ne $gui) { throw "Incorrect shortcut target" }
+          $cliShortcutPath = Join-Path ([Environment]::GetFolderPath("Programs")) "RouterForge/RouterForge CLI.lnk"
+          if (!(Test-Path $cliShortcutPath)) { throw "CLI shortcut was not created" }
+          $cliShortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($cliShortcutPath)
+          if ($cliShortcut.TargetPath -ne $cli) { throw "Incorrect CLI shortcut target" }
+          $expectedVersion = (python -c "from importlib.metadata import version; print(version('routerforge'))").Trim()
+          $actualVersion = (& $cli --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actualVersion -notmatch [regex]::Escape($expectedVersion)) {
+            throw "CLI version mismatch: $actualVersion (expected $expectedVersion)"
+          }
           $p = Start-Process -FilePath (Join-Path $installDir "unins000.exe") -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent uninstall failed: $($p.ExitCode)" }
-          if ((Test-Path $gui) -or (Test-Path $cli) -or (Test-Path $startMenu)) { throw "Application files or shortcut remained after uninstall" }
+          if ((Test-Path $gui) -or (Test-Path $cli) -or (Test-Path $startMenu) -or (Test-Path $cliShortcutPath)) { throw "Application files or shortcut remained after uninstall" }
       - name: Verify release assets and generate SHA256 checksums
         shell: pwsh
         run: |
