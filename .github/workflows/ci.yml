@@ -30,3 +30,32 @@ jobs:
       - run: pip install -e .[gui,secure,pdf]
       - run: python -m unittest discover -s tests -p "test_gui.py" -v
         env: { QT_QPA_PLATFORM: offscreen }
+      - name: Capture actual Russian GUI
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: |
+          python - <<'PY'
+          import tempfile
+          from pathlib import Path
+          from PySide6.QtWidgets import QApplication
+          from routerforge.gui.app import MainWindow, Runtime
+          from routerforge.i18n import set_language
+          from routerforge.settings import Settings
+          app = QApplication([])
+          set_language("ru")
+          win = MainWindow(Settings(data_dir=tempfile.mkdtemp(), language="ru", theme="dark"), Runtime(demo=True), "dark")
+          win.resize(1440, 900)
+          win.show()
+          app.processEvents()
+          Path("screenshots").mkdir(exist_ok=True)
+          for index, button in enumerate(win.nav):
+              button.click()
+              app.processEvents()
+              if not win.grab().save(f"screenshots/{index+1:02d}.png"):
+                  raise RuntimeError("Screenshot capture failed")
+          win.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RouterForge-GUI-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
