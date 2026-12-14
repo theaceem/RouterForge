@@ -1,10 +1,10 @@
 """Light/dark themes (Qt style sheet + palette). Switching is live: call apply_theme() again."""
 
 TOKENS = {
-    "dark": dict(bg="#202020", panel="#252525", card="#292929", card2="#303030", border="#414141", text="#d4d4d4",
-                 muted="#999999", accent="#ff7900", accent_text="#202020", accent_soft="#382b20", accent_ink="#ff9b40",
-                 danger="#ef8c81", danger_soft="#482d2b", warn="#e3b46d", warn_soft="#443727", ok="#ff7900",
-                 input="#262626", hover="#333333"),
+    "dark": dict(bg="#10111b", panel="#151624", card="#1b1d2e", card2="#25273b", border="#35374e", text="#f2f1fa",
+                 muted="#a6a8c0", accent="#8954ee", accent_text="#ffffff", accent_soft="#33235c", accent_ink="#c3a5ff",
+                 danger="#ef8c81", danger_soft="#482d2b", warn="#e3b46d", warn_soft="#443727", ok="#4ade91",
+                 input="#171928", hover="#292b42"),
     "light": dict(bg="#f4f6f3", panel="#ffffff", card="#ffffff", card2="#f4f6f2", border="#e2e8e0", text="#202923",
                   muted="#6f7b73", accent="#24765d", accent_text="#ffffff", accent_soft="#e7f2ec", accent_ink="#17563f",
                   danger="#b64b42", danger_soft="#faecea", warn="#a76b20", warn_soft="#fbf2e4", ok="#24765d",
@@ -34,7 +34,7 @@ def apply_theme(app, mode: str) -> None:
 def qss(mode: str) -> str:
     c = TOKENS[mode]
     return f"""
-* {{ font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 12px; }}
+* {{ font-family: "Segoe UI", "Noto Sans", sans-serif; font-size: 14px; }}
 QMainWindow, QWidget#root, QDialog {{ background: {c['bg']}; }}
 QWidget {{ color: {c['text']}; }}
 QLabel {{ background: transparent; }}
@@ -43,15 +43,15 @@ QMessageBox {{ background: {c['card']}; }}
 
 /* ---- sidebar ---- */
 QFrame#sidebar {{ background: {c['panel']}; border-right: 1px solid {c['border']}; }}
-QLabel#brand {{ font-size: 16px; font-weight: 700; }}
+QLabel#brand {{ font-size: 20px; font-weight: 700; }}
 QLabel#brandVer {{ font-size: 11px; color: {c['muted']}; }}
-QPushButton#nav {{ text-align: left; padding: 10px 14px; border: none; border-radius: 0px; margin: 2px 12px;
+QPushButton#nav {{ text-align: left; padding: 14px 16px; border: none; border-radius: 10px; margin: 4px 12px;
                    background: transparent; color: {c['muted']}; font-weight: 600; }}
 QPushButton#nav:hover {{ background: {c['hover']}; color: {c['text']}; }}
-QPushButton#nav:checked {{ background: {c['accent_soft']}; color: {c['accent_ink']}; }}
+QPushButton#nav:checked {{ background: {c['accent_soft']}; color: {c['accent_ink']}; border: 1px solid {c['accent']}; }}
 
 /* ---- text ---- */
-QLabel#h1 {{ font-size: 25px; font-weight: 750; }}
+QLabel#h1 {{ font-size: 30px; font-weight: 750; }}
 QLabel#h2 {{ font-size: 15px; font-weight: 700; }}
 QLabel#subtitle {{ color: {c['muted']}; font-size: 13px; }}
 QLabel#muted {{ color: {c['muted']}; font-size: 12px; font-weight: 600; }}
@@ -61,16 +61,16 @@ QLabel#bannerTitle {{ font-size: 17px; font-weight: 750; }}
 QLabel#kvValue {{ font-size: 14px; font-weight: 650; }}
 
 /* ---- cards / banners / pills ---- */
-QFrame#card {{ background: {c['card']}; border: 1px solid {c['border']}; border-radius: 0px; }}
+QFrame#card {{ background: {c['card']}; border: 1px solid {c['border']}; border-radius: 10px; }}
 QFrame#hline {{ background: {c['border']}; max-height: 1px; min-height: 1px; border: none; }}
-QFrame#banner {{ border-radius: 0px; border: none; background: {c['card2']}; }}
+QFrame#banner {{ border-radius: 10px; border: none; background: {c['card2']}; }}
 QFrame#banner[tone="ok"] {{ background: {c['accent_soft']}; }}
 QFrame#banner[tone="warn"] {{ background: {c['warn_soft']}; }}
 QFrame#banner[tone="fail"] {{ background: {c['danger_soft']}; }}
 QLabel#bannerTitle[tone="ok"] {{ color: {c['accent_ink']}; }}
 QLabel#bannerTitle[tone="warn"] {{ color: {c['warn']}; }}
 QLabel#bannerTitle[tone="fail"] {{ color: {c['danger']}; }}
-QLabel#pill {{ background: {c['card2']}; color: {c['muted']}; border-radius: 0px; padding: 3px 9px; font-size: 11px; font-weight: 700; }}
+QLabel#pill {{ background: {c['card2']}; color: {c['muted']}; border-radius: 10px; padding: 3px 9px; font-size: 11px; font-weight: 700; }}
 QLabel#pill[tone="ok"] {{ background: {c['accent_soft']}; color: {c['accent_ink']}; }}
 QLabel#pill[tone="run"] {{ background: {c['accent']}; color: {c['accent_text']}; }}
 QLabel#pill[tone="warn"] {{ background: {c['warn_soft']}; color: {c['warn']}; }}
@@ -78,7 +78,7 @@ QLabel#pill[tone="fail"] {{ background: {c['danger_soft']}; color: {c['danger']}
 
 /* ---- steps ---- */
 QFrame#stepRow {{ border: none; border-bottom: 1px solid {c['border']}; background: transparent; }}
-QLabel#stepMark {{ border-radius: 0px; background: {c['card2']}; color: {c['muted']}; font-size: 11px; font-weight: 800;
+QLabel#stepMark {{ border-radius: 10px; background: {c['card2']}; color: {c['muted']}; font-size: 11px; font-weight: 800;
                    border: 1px solid {c['border']}; }}
 QLabel#stepMark[state="run"] {{ background: {c['accent']}; color: {c['accent_text']}; border: none; }}
 QLabel#stepMark[state="done"] {{ background: {c['accent_soft']}; color: {c['accent']}; border: none; }}
@@ -92,7 +92,7 @@ QProgressBar#progress::chunk {{ background: {c['accent']}; border-radius: 3px; }
 
 /* ---- inputs ---- */
 QLineEdit, QPlainTextEdit, QComboBox, QListWidget, QTableWidget {{ background: {c['input']}; border: 1px solid {c['border']};
-        border-radius: 0px; padding: 8px 10px; selection-background-color: {c['accent']}; selection-color: {c['accent_text']}; }}
+        border-radius: 10px; padding: 8px 10px; selection-background-color: {c['accent']}; selection-color: {c['accent_text']}; }}
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{ border: 1px solid {c['accent']}; }}
 QLineEdit:disabled, QComboBox:disabled {{ color: {c['muted']}; }}
 QComboBox {{ padding: 7px 10px; }}
@@ -101,7 +101,7 @@ QComboBox QAbstractItemView {{ background: {c['card']}; border: 1px solid {c['bo
 QCheckBox {{ spacing: 9px; }}
 
 /* ---- buttons ---- */
-QPushButton {{ background: {c['card']}; border: 1px solid {c['border']}; border-radius: 0px; padding: 8px 16px; font-weight: 600; }}
+QPushButton {{ background: {c['card']}; border: 1px solid {c['border']}; border-radius: 10px; padding: 8px 16px; font-weight: 600; }}
 QPushButton:hover {{ border-color: {c['accent']}; background: {c['hover']}; }}
 QPushButton:disabled {{ color: {c['muted']}; background: {c['card2']}; border-color: {c['border']}; }}
 QPushButton#primary {{ background: {c['accent']}; color: {c['accent_text']}; border: none; font-weight: 750; padding: 10px 26px; }}
@@ -112,7 +112,7 @@ QPushButton#danger:hover {{ background: {c['danger_soft']}; }}
 QPushButton#danger:disabled {{ color: {c['muted']}; border-color: {c['border']}; background: transparent; }}
 QPushButton#link {{ border: none; background: transparent; color: {c['accent']}; padding: 4px 0; text-align: left; font-weight: 650; }}
 QPushButton#link:hover {{ background: transparent; color: {c['accent_ink']}; }}
-QPushButton#tile {{ text-align: left; padding: 0; border-radius: 0px; background: {c['card']}; }}
+QPushButton#tile {{ text-align: left; padding: 0; border-radius: 10px; background: {c['card']}; }}
 QPushButton#tile:hover {{ border-color: {c['accent']}; background: {c['hover']}; }}
 QPushButton#tile:disabled {{ background: {c['card2']}; }}
 QLabel#tileTitle {{ font-size: 14px; font-weight: 700; }}
