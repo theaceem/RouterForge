@@ -209,6 +209,7 @@ class DashboardPage(Page):
         self.win = win
         self._refreshing = False
         self._connected = False
+        self._connection_revision = 0
         self.refresh_timer = QTimer(self)
         self.refresh_timer.timeout.connect(self.refresh)
         root = QVBoxLayout(self)
@@ -231,6 +232,8 @@ class DashboardPage(Page):
         self.refresh_btn.clicked.connect(self.refresh)
         self.host.returnPressed.connect(self.refresh)
         self.pw.returnPressed.connect(self.refresh)
+        self.host.textEdited.connect(self.invalidate_connection)
+        self.pw.textEdited.connect(self.invalidate_connection)
         connection.addWidget(self.host, 1)
         connection.addWidget(self.pw, 1)
         connection.addWidget(self.refresh_btn)
@@ -247,6 +250,16 @@ class DashboardPage(Page):
         self.txt(self.change_btn, "ui.change_from_router")
         self.change_btn.clicked.connect(self.change_from_router)
         servers_layout.addWidget(self.change_btn, 0, Qt.AlignLeft)
+        self.subscription_btn = QPushButton()
+        self.txt(self.subscription_btn, "ui.home_change_subscription")
+        self.subscription_btn.clicked.connect(
+            lambda: self.open_maintenance_action(self.win.maintenance.op_vpn))
+        servers_layout.addWidget(self.subscription_btn, 0, Qt.AlignLeft)
+        self.exclusions_btn = QPushButton()
+        self.txt(self.exclusions_btn, "ui.exclusions")
+        self.exclusions_btn.clicked.connect(
+            lambda: self.open_maintenance_action(self.win.maintenance.op_exclusions))
+        servers_layout.addWidget(self.exclusions_btn, 0, Qt.AlignLeft)
         servers_layout.addStretch(1)
         columns.addWidget(servers, 5)
 
@@ -285,6 +298,21 @@ class DashboardPage(Page):
         root.addLayout(columns)
         root.addStretch(1)
 
+    def invalidate_connection(self, *_):
+        self._connection_revision += 1
+        self._connected = False
+        self.refresh_timer.stop()
+        self.update_btn.setEnabled(False)
+        self.schedule_btn.setEnabled(False)
+        self.router_state.setText(t("ui.dashboard_hint"))
+
+    def open_maintenance_action(self, action):
+        host, password = self.host.text().strip(), self.pw.text()
+        if self._refreshing or not self._connected or not host or not password:
+            message(self, t("ui.need_connect_first"), True)
+            return
+        action(origin=self, connection=(host, [password]), expected_rid=self._router_id)
+
     def apply_refresh_interval(self):
         values = {"off": 0, "15s": 15000, "30s": 30000, "1m": 60000, "5m": 300000}
         interval = values.get(self.win.settings.dashboard_refresh_interval, 0)
@@ -299,6 +327,7 @@ class DashboardPage(Page):
             return
         if self._refreshing:
             return
+        revision = self._connection_revision
         self._refreshing = True
         self.refresh_btn.setEnabled(False)
         def job():
@@ -307,8 +336,10 @@ class DashboardPage(Page):
         worker = CallWorker(job)
         def done(st):
             self._refreshing = False
-            self._connected = True
             self.refresh_btn.setEnabled(True)
+            if revision != self._connection_revision:
+                return
+            self._connected = True
             self.router_state.setText(" · ".join([
                 str(st.get("model") or st.get("board") or "—"),
                 str(st.get("host") or "—"),
@@ -326,11 +357,13 @@ class DashboardPage(Page):
                 page.pw.setText(password)
         def failed(err):
             self._refreshing = False
+            self.refresh_btn.setEnabled(True)
+            if revision != self._connection_revision:
+                return
             self._connected = False
             self.schedule_btn.setEnabled(False)
             self.refresh_timer.stop()
             self.update_btn.setEnabled(False)
-            self.refresh_btn.setEnabled(True)
             self.router_state.setText(err)
         worker.done.connect(done)
         worker.failed.connect(failed)
@@ -1240,7 +1273,12 @@ class VpnDialog(QDialog):
         self.server_picker = ServerPicker(self.server)
         lay.addWidget(self.server_picker)
         lay.addStretch(1)
-        lay.addWidget(button_box(self))
+        buttons = button_box(self)
+        apply = buttons.button(QDialogButtonBox.Ok)
+        apply.setEnabled(False)
+        self.source.textChanged.connect(
+            lambda: apply.setEnabled(bool(self.source.toPlainText().strip())))
+        lay.addWidget(buttons)
 
     def load(self):
         try:
@@ -1312,6 +1350,7 @@ class MaintenancePage(Page):
         super().__init__()
         self.win = win
         self.bus = LogBus()
+        self._busy = False
         self._status: dict | None = None
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 24)
@@ -1384,32 +1423,41 @@ class MaintenancePage(Page):
     def conn(self):
         return self.host.text().strip(), [self.pw.text()]
 
-    def session(self) -> Session:
-        host, pws = self.conn()
-        rt = self.win.runtime
-        return Session(self.win.settings, rt.factory(), host, pws, log=self.bus.line.emit)
-
-    def run_op(self, title: str, fn, done=None):
+    def run_op(self, title: str, fn, done=None, *, origin=None, connection=None,
+               expected_rid=None, report_success=False):
+        if origin is None:
+            origin = self
+        if self._busy:
+            message(origin, t("ui.maintenance_busy"), True)
+            return
+        host, pws = self.conn() if connection is None else connection
+        settings, runtime = self.win.settings, self.win.runtime
+        self._busy = True
         for b in self.ops + [self.btn_status]:
             b.setEnabled(False)
         self.bus.line.emit(f"▶ {title}")
 
         def job():
-            with self.session() as m:
+            with Session(settings, runtime.factory(), host, pws, log=self.bus.line.emit) as m:
+                if expected_rid is not None and (m.host != host or m.rid != expected_rid):
+                    raise StageError(t("ui.maintenance_router_changed"))
                 return fn(m)
 
         w = CallWorker(job)
 
         def finish(ok, payload):
+            self._busy = False
             for b in self.ops + [self.btn_status]:
                 b.setEnabled(True)
             if ok:
                 self.bus.line.emit("✓ " + t("done"))
                 if done:
                     done(payload)
+                if report_success and origin is not self:
+                    message(origin, title + ": " + t("done"))
             else:
                 self.bus.line.emit("✗ " + payload)
-                message(self, payload, True)
+                message(origin, payload, True)
 
         w.done.connect(lambda r: finish(True, r))
         w.failed.connect(lambda m: finish(False, m))
@@ -1444,19 +1492,31 @@ class MaintenancePage(Page):
         self.state_box.show()
 
     # ---- operations
-    def op_vpn(self):
-        dlg = VpnDialog(self)
+    def op_vpn(self, *, origin=None, connection=None, expected_rid=None):
+        if origin is None:
+            origin = self
+        if self._busy:
+            message(origin, t("ui.maintenance_busy"), True)
+            return
+        dlg = VpnDialog(origin)
         if dlg.exec():
             src, picked = dlg.source.toPlainText().strip(), dlg.server.currentData() or ""
-            self.run_op(t("ui.change_vpn"), lambda m: m.set_vpn(src, picked))
+            if src:
+                self.run_op(t("ui.change_vpn"), lambda m: m.set_vpn(src, picked),
+                            origin=origin, connection=connection, expected_rid=expected_rid, report_success=True)
 
-    def op_exclusions(self):
+    def op_exclusions(self, *, origin=None, connection=None, expected_rid=None):
+        if origin is None:
+            origin = self
+        scope = dict(origin=origin, connection=connection, expected_rid=expected_rid)
+
         def open_dialog(state):
-            dlg = DomainsDialog(self, self.win.settings, state["domains"], state["section"], state["exists"], state["label"])
+            dlg = DomainsDialog(origin, self.win.settings, state["domains"], state["section"], state["exists"], state["label"])
             if dlg.exec():
                 new = dlg.domains()
-                self.run_op(t("ui.exclusions"), lambda m: m.set_exclusions(new))
-        self.run_op(t("ui.exclusions"), lambda m: m.exclusion_state(), open_dialog)
+                self.run_op(t("ui.exclusions"), lambda m: m.set_exclusions(new), report_success=True, **scope)
+
+        self.run_op(t("ui.exclusions"), lambda m: m.exclusion_state(), open_dialog, **scope)
 
     def op_wifi(self):
         dlg = WifiDialog(self)

@@ -66,5 +66,57 @@ class GuiLiveSettings(unittest.TestCase):
             set_language("en")
 
 
+class GuiHomeMaintenance(unittest.TestCase):
+    def test_home_actions_use_validated_router_and_open_from_home(self):
+        from unittest import mock
+        app = QApplication.instance() or QApplication([])
+        set_language("en")
+        with tempfile.TemporaryDirectory() as data_dir:
+            win = MainWindow(Settings(data_dir=data_dir, language="en"), Runtime(demo=True), "dark")
+            try:
+                home, maintenance = win.dashboard, win.maintenance
+                self.assertEqual(home.subscription_btn.text(), "Change subscription")
+                self.assertEqual(home.exclusions_btn.text(), "Exclusion list")
+                with mock.patch.object(maintenance, "op_vpn") as vpn, \
+                     mock.patch.object(maintenance, "op_exclusions") as exclusions_op, \
+                     mock.patch("routerforge.gui.app.message") as message:
+                    home.subscription_btn.click()
+                    vpn.assert_not_called()
+                    message.assert_called_once()
+                    home.host.setText("192.0.2.1")
+                    home.pw.setText("demo-test-only")
+                    home._connected, home._router_id = True, "test-router"
+                    home.subscription_btn.click()
+                    home.exclusions_btn.click()
+                    scope = dict(origin=home, connection=("192.0.2.1", ["demo-test-only"]),
+                                 expected_rid="test-router")
+                    vpn.assert_called_once_with(**scope)
+                    exclusions_op.assert_called_once_with(**scope)
+                    self.assertIs(win.stack.currentWidget(), home)
+                    home.host.textEdited.emit("192.0.2.2")
+                    self.assertFalse(home._connected)
+                    home.exclusions_btn.click()
+                    exclusions_op.assert_called_once()
+            finally:
+                win.close()
+                app.processEvents()
+
+    def test_vpn_dialog_cannot_submit_blank_source(self):
+        from PySide6.QtWidgets import QDialogButtonBox
+        from routerforge.gui.app import VpnDialog
+        app = QApplication.instance() or QApplication([])
+        dlg = VpnDialog(None)
+        try:
+            apply = dlg.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok)
+            self.assertFalse(apply.isEnabled())
+            dlg.source.setPlainText("  \n")
+            self.assertFalse(apply.isEnabled())
+            dlg.source.setPlainText(LINK)
+            self.assertTrue(apply.isEnabled())
+        finally:
+            dlg.close()
+            app.processEvents()
+
+
 if __name__ == "__main__":
     unittest.main()
