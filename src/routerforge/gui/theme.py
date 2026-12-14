@@ -2,12 +2,12 @@
 
 TOKENS = {
     "dark": dict(bg="#10111b", panel="#151624", card="#1b1d2e", card2="#25273b", border="#35374e", text="#f2f1fa",
-                 muted="#a6a8c0", accent="#8954ee", accent_text="#ffffff", accent_soft="#33235c", accent_ink="#c3a5ff",
+                 muted="#a6a8c0", accent="#ff7900", accent_text="#10111b", accent_soft="#39291e", accent_ink="#ffad66",
                  danger="#ef8c81", danger_soft="#482d2b", warn="#e3b46d", warn_soft="#443727", ok="#4ade91",
                  input="#171928", hover="#292b42"),
     "light": dict(bg="#f4f6f3", panel="#ffffff", card="#ffffff", card2="#f4f6f2", border="#e2e8e0", text="#202923",
-                  muted="#6f7b73", accent="#24765d", accent_text="#ffffff", accent_soft="#e7f2ec", accent_ink="#17563f",
-                  danger="#b64b42", danger_soft="#faecea", warn="#a76b20", warn_soft="#fbf2e4", ok="#24765d",
+                  muted="#6f7b73", accent="#c65b00", accent_text="#ffffff", accent_soft="#fff0e2", accent_ink="#a34800",
+                  danger="#b64b42", danger_soft="#faecea", warn="#a76b20", warn_soft="#fbf2e4", ok="#c65b00",
                   input="#f7f8f5", hover="#eef3ee"),
 }
 
@@ -34,7 +34,7 @@ def apply_theme(app, mode: str) -> None:
 def qss(mode: str) -> str:
     c = TOKENS[mode]
     return f"""
-* {{ font-family: "Segoe UI", "Noto Sans", sans-serif; font-size: 14px; }}
+* {{ font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 14px; }}
 QMainWindow, QWidget#root, QDialog {{ background: {c['bg']}; }}
 QWidget {{ color: {c['text']}; }}
 QLabel {{ background: transparent; }}
