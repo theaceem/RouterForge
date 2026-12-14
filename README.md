@@ -21,8 +21,10 @@ routers you have already set up.
   Wi-Fi QR code.
 - **Modern GUI** (PySide6, dark/light) + full **CLI** + a built-in **demo router** to try everything without hardware.
 
+[2.0.1 release notes (Russian)](docs/releases/v2.0.1.md)
+
 ## Quick start
-1. Download `RouterForge.exe` from [Releases](../../releases) and run it (no Python needed), **or**
+1. Download `RouterForge-Setup.exe` (installer) or `RouterForge.exe` (standalone) from [Releases](../../releases), **or**
    `pip install -e .[gui,secure,pdf]` and run `routerforge`.
 2. Connect your PC to a LAN port of the router; put internet into its WAN port.
 3. Paste the subscription/link, choose the Wi-Fi name and password, press **Start**.
