@@ -861,7 +861,7 @@ class SetupPage(Page):
         steps_inner = QWidget()
         sl = QVBoxLayout(steps_inner)
         sl.setContentsMargins(0, 0, 6, 0)
-        sl.setSpacing(0)
+        sl.setSpacing(4)
         self.rows = {name: StepRow(name) for name in STAGES}
         for r in self.rows.values():
             sl.addWidget(r)
@@ -1738,6 +1738,10 @@ class MainWindow(QMainWindow):
     def __init__(self, settings: Settings, runtime: Runtime, mode: str, sys_dark: bool | None = None):
         super().__init__()
         self.settings, self.runtime, self.mode = settings, runtime, mode
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyle("Fusion")
+            apply_theme(app, mode)
         self.sys_dark = (mode == "dark") if sys_dark is None else sys_dark
         self._keep: list = []
         self._passphrase = ""
@@ -1755,7 +1759,7 @@ class MainWindow(QMainWindow):
         lay.setSpacing(0)
         side = QFrame()
         side.setObjectName("sidebar")
-        side.setFixedWidth(224)
+        side.setFixedWidth(244)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(0, 0, 0, 14)
         sl.setSpacing(0)
@@ -1822,7 +1826,7 @@ class MainWindow(QMainWindow):
     def switch(self, i: int):
         self.stack.setCurrentIndex(i)
         self.nav[i].setChecked(True)
-        if i == 4:
+        if i == 3:
             self.snapshots.reload()
 
     def keep(self, worker):
