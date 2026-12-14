@@ -41,6 +41,23 @@ class ProviderRefreshTests(unittest.TestCase):
                     self.session.update_subscriptions()
                 self.session.clash_request.assert_called_once_with("GET", "/providers/proxies")
 
+    def test_delay_matches_forkop_allowlist(self):
+        self.session.clash_request.return_value = {"delay": 42}
+        self.assertEqual(self.session.server_delay("A / B", 3000), 42)
+        self.session.clash_request.assert_called_once_with(
+            "GET", "/proxies/A%20%2F%20B/delay?url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204&timeout=3000"
+        )
+
+    def test_delay_unavailable(self):
+        self.session.clash_request.side_effect = StageError("Unavailable")
+        self.assertIsNone(self.session.server_delay("A"))
+
+    def test_delay_invalid_timeout(self):
+        for timeout in (99, 10001):
+            with self.assertRaises(ValueError):
+                self.session.server_delay("A", timeout)
+        self.session.clash_request.assert_not_called()
+
     def test_other_backend(self):
         self.session.backend.name = "podkop"
         with self.assertRaises(StageError):
