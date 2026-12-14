@@ -4,6 +4,37 @@
 (или Podkop), настраивает Wi-Fi и доказывает, что всё работает. С проверенными бэкапами, откатом в один клик и
 режимом обслуживания для уже настроенных роутеров.
 
+## Скриншоты интерфейса
+
+RouterForge 2.0.2 в деморежиме.
+
+![Главная — RouterForge](docs/screenshots/2.0.2/ru/home.png)
+
+<details>
+<summary>Остальные экраны</summary>
+
+### Настройка
+
+![Настройка — RouterForge](docs/screenshots/2.0.2/ru/setup.png)
+
+### Обслуживание
+
+![Обслуживание — RouterForge](docs/screenshots/2.0.2/ru/maintenance.png)
+
+### Диагностика
+
+![Диагностика — RouterForge](docs/screenshots/2.0.2/ru/diagnostics.png)
+
+### Снимки
+
+![Снимки — RouterForge](docs/screenshots/2.0.2/ru/snapshots.png)
+
+### Параметры
+
+![Параметры — RouterForge](docs/screenshots/2.0.2/ru/settings.png)
+
+</details>
+
 ## Что умеет
 - **Прошивка → настройка → проверка** за один запуск: определение модели, образ OpenWrt из официального каталога
   (проверка SHA-256), LAN, время, Wi-Fi, VPN-компонент и итоговая проверка (внешний IP ПК должен измениться).

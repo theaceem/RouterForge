@@ -6,6 +6,37 @@ routers you have already set up.
 
 > 🇷🇺 [Описание на русском](README.ru.md)
 
+## Interface screenshots
+
+RouterForge 2.0.2 in demo mode.
+
+![Home — RouterForge](docs/screenshots/2.0.2/en/home.png)
+
+<details>
+<summary>More screens</summary>
+
+### Setup
+
+![Setup — RouterForge](docs/screenshots/2.0.2/en/setup.png)
+
+### Maintenance
+
+![Maintenance — RouterForge](docs/screenshots/2.0.2/en/maintenance.png)
+
+### Diagnostics
+
+![Diagnostics — RouterForge](docs/screenshots/2.0.2/en/diagnostics.png)
+
+### Snapshots
+
+![Snapshots — RouterForge](docs/screenshots/2.0.2/en/snapshots.png)
+
+### Settings
+
+![Settings — RouterForge](docs/screenshots/2.0.2/en/settings.png)
+
+</details>
+
 ## What it does
 - **Flash → configure → verify** a router in a single run: model detection, OpenWrt image from the official
   catalog (SHA-256 verified), LAN/time/Wi-Fi, VPN backend, final end-to-end check (the PC's exit IP must change).
