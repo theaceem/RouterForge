@@ -50,8 +50,19 @@ jobs:
           $p = Start-Process -FilePath (Join-Path $installDir "unins000.exe") -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent uninstall failed: $($p.ExitCode)" }
           if ((Test-Path $gui) -or (Test-Path $cli) -or (Test-Path $startMenu)) { throw "Application files or shortcut remained after uninstall" }
+      - name: Verify release assets and generate SHA256 checksums
+        shell: pwsh
+        run: |
+          $names = @("RouterForge.exe", "routerforge-cli.exe", "RouterForge-Setup.exe")
+          $checksums = foreach ($name in $names) {
+            $file = Get-Item (Join-Path "dist" $name) -ErrorAction Stop
+            if ($file.Length -le 0) { throw "Empty release asset: $name" }
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $name"
+          }
+          $checksums | Set-Content "dist/SHA256SUMS.txt" -Encoding ascii
       - uses: actions/upload-artifact@v4
-        with: { name: RouterForge-windows, path: dist/*.exe }
+        with: { name: RouterForge-windows, path: "dist/*.exe\ndist/SHA256SUMS.txt" }
       - uses: softprops/action-gh-release@v2
         if: github.ref_type == 'tag'
-        with: { files: "dist/*.exe", tag_name: "${{ github.ref_name }}", prerelease: false, make_latest: true, generate_release_notes: true }
+        with: { files: "dist/*.exe\ndist/SHA256SUMS.txt", tag_name: "${{ github.ref_name }}", prerelease: false, make_latest: true, generate_release_notes: true }
