@@ -66,6 +66,20 @@ class GuiLiveSettings(unittest.TestCase):
             set_language("en")
 
 
+class GuiWindowsIcon(unittest.TestCase):
+    def test_icon_has_native_sizes_for_scaling(self):
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as data_dir:
+            win = MainWindow(Settings(data_dir=data_dir, language="en"), Runtime(demo=True), "dark")
+            try:
+                self.assertFalse(app.windowIcon().isNull())
+                sizes = {(size.width(), size.height()) for size in win.windowIcon().availableSizes()}
+                self.assertTrue({(16, 16), (32, 32), (48, 48), (256, 256)} <= sizes, sizes)
+            finally:
+                win.close()
+                app.processEvents()
+
+
 class GuiHomeMaintenance(unittest.TestCase):
     def test_home_actions_use_validated_router_and_open_from_home(self):
         from unittest import mock

@@ -47,6 +47,12 @@ Flashing **from stock firmware** is model specific and is not automated in gener
 shows the model's instructions and continues automatically once OpenWrt is running. See
 [docs/ADD_A_DEVICE.md](docs/ADD_A_DEVICE.md).
 
+## What's new in 2.0.2
+
+- Change the subscription or edit the exclusion list directly from Home.
+- Sharper Windows icons for the desktop, Start menu and taskbar.
+- [2.0.2 release notes (Russian)](docs/releases/v2.0.2.md)
+
 ## What's new in 2.0.1
 - Forkop server picker: search, per-router/group favorites, 50-server pages, and active-server display.
 - Background latency checks for the current page (up to four concurrent requests), with optional latency sorting.

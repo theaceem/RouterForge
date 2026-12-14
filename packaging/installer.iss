@@ -1,6 +1,6 @@
 #define AppName "RouterForge"
 #ifndef AppVersion
-  #define AppVersion "2.0.1"
+  #define AppVersion "2.0.2"
 #endif
 
 [Setup]
@@ -32,9 +32,9 @@ Source: "..\dist\RouterForge.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\routerforge-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\RouterForge"; Filename: "{app}\RouterForge.exe"
+Name: "{group}\RouterForge"; Filename: "{app}\RouterForge.exe"; IconFilename: "{app}\RouterForge.exe"; IconIndex: 0; AppUserModelID: "theaceem.RouterForge"
 Name: "{group}\RouterForge CLI"; Filename: "{app}\routerforge-cli.exe"
-Name: "{autodesktop}\RouterForge"; Filename: "{app}\RouterForge.exe"; Tasks: desktopicon
+Name: "{autodesktop}\RouterForge"; Filename: "{app}\RouterForge.exe"; Tasks: desktopicon; IconFilename: "{app}\RouterForge.exe"; IconIndex: 0; AppUserModelID: "theaceem.RouterForge"
 
 [Run]
 Filename: "{app}\RouterForge.exe"; Description: "Launch RouterForge"; Flags: postinstall nowait skipifsilent

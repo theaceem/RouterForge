@@ -1823,7 +1823,10 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"RouterForge {__version__}" + ("  [demo]" if runtime.demo else ""))
         icon_path = Path(__file__).resolve().parents[1] / "data" / "routerforge.ico"
         if icon_path.is_file():
-            self.setWindowIcon(QIcon(str(icon_path)))
+            icon = QIcon(str(icon_path))
+            if app is not None:
+                app.setWindowIcon(icon)
+            self.setWindowIcon(icon)
         self.resize(1120, 740)
         self.setMinimumSize(980, 640)
         root = QWidget()
@@ -1929,6 +1932,13 @@ class MainWindow(QMainWindow):
 
 
 def main(demo: bool = False) -> int:
+    if sys.platform == "win32":
+        # Match the installer shortcuts so pinned and running windows share an icon.
+        import ctypes
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("theaceem.RouterForge")
+        except (AttributeError, OSError):
+            pass
     settings = Settings.load()
     set_language(settings.lang)
     app = QApplication.instance() or QApplication(sys.argv[:1])

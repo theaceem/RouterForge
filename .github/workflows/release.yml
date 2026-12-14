@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           $installDir = Join-Path $env:RUNNER_TEMP "RouterForge-Smoke"
-          $p = Start-Process -FilePath (Resolve-Path "dist/RouterForge-Setup.exe").Path -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$installDir""" -Wait -PassThru
+          $p = Start-Process -FilePath (Resolve-Path "dist/RouterForge-Setup.exe").Path -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=desktopicon /DIR=""$installDir""" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent install failed: $($p.ExitCode)" }
           $gui = Join-Path $installDir "RouterForge.exe"
           $cli = Join-Path $installDir "routerforge-cli.exe"
@@ -44,9 +44,16 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "Executable smoke test failed: $exe" }
           }
           $startMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "RouterForge/RouterForge.lnk"
-          if (!(Test-Path $startMenu)) { throw "Start menu shortcut was not created" }
-          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($startMenu)
-          if ($shortcut.TargetPath -ne $gui) { throw "Incorrect shortcut target" }
+          $desktopShortcut = Join-Path ([Environment]::GetFolderPath("DesktopDirectory")) "RouterForge.lnk"
+          $shell = New-Object -ComObject WScript.Shell
+          $expectedIcon = "^" + [regex]::Escape($gui) + ",\s*0$"
+          foreach ($shortcutPath in @($startMenu, $desktopShortcut)) {
+            if (!(Test-Path $shortcutPath)) { throw "GUI shortcut was not created: $shortcutPath" }
+            $shortcut = $shell.CreateShortcut($shortcutPath)
+            if ($shortcut.TargetPath -ne $gui -or $shortcut.IconLocation -notmatch $expectedIcon) {
+              throw "Incorrect GUI shortcut target or icon: $shortcutPath"
+            }
+          }
           $cliShortcutPath = Join-Path ([Environment]::GetFolderPath("Programs")) "RouterForge/RouterForge CLI.lnk"
           if (!(Test-Path $cliShortcutPath)) { throw "CLI shortcut was not created" }
           $cliShortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($cliShortcutPath)
@@ -58,7 +65,7 @@ jobs:
           }
           $p = Start-Process -FilePath (Join-Path $installDir "unins000.exe") -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent uninstall failed: $($p.ExitCode)" }
-          if ((Test-Path $gui) -or (Test-Path $cli) -or (Test-Path $startMenu) -or (Test-Path $cliShortcutPath)) { throw "Application files or shortcut remained after uninstall" }
+          if ((Test-Path $gui) -or (Test-Path $cli) -or (Test-Path $startMenu) -or (Test-Path $desktopShortcut) -or (Test-Path $cliShortcutPath)) { throw "Application files or shortcut remained after uninstall" }
       - name: Verify release assets and generate SHA256 checksums
         shell: pwsh
         run: |
