@@ -4,6 +4,10 @@ from ..i18n import M
 UI = {
  "ui.home": ("Home", "Главная"),
  "ui.home_sub": ("Router overview and common actions.", "Обзор роутера и основные действия."),
+ "ui.home_servers": ("Servers", "Серверы"),
+ "ui.home_servers_hint": ("Browse and search VPN servers on the connected router.", "Поиск и выбор VPN-сервера на подключённом роутере."),
+ "ui.home_subscription": ("Subscription", "Подписка"),
+ "ui.home_schedule": ("Schedule", "Расписание"),
  "ui.quick_actions": ("Quick actions", "Быстрые действия"),
  "ui.current_router": ("Router", "Роутер"),
  "ui.dashboard_hint": ("Connect to your router to view its status and change the active VPN server.", "Подключитесь к роутеру, чтобы посмотреть его состояние и сменить активный VPN-сервер."),
