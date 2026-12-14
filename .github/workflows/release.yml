@@ -24,10 +24,10 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
-          if ("${{ github.ref_type }}" -eq "tag") {
-            $version = "${{ github.ref_name }}".TrimStart('v')
-          } else {
-            $version = "2.0.1"
+          $version = (python -c "from importlib.metadata import version; print(version('routerforge'))").Trim()
+          if ($LASTEXITCODE -ne 0 -or !$version) { throw "Cannot determine package version" }
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Release tag $env:GITHUB_REF_NAME does not match package version $version"
           }
           iscc "/DAppVersion=$version" packaging/installer.iss
       - name: Smoke-test Windows installer, shortcuts and uninstall
