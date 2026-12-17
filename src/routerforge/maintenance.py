@@ -196,18 +196,37 @@ echo "RF_SCHEDULE:$count"
             self._apply_checked()
         return int(match.group(1))
 
+    def _configured_remote_subscription_tags(self) -> list[str]:
+        # Read the active generated configuration using Forkop's native command.
+        # Extract tags on the router so subscription URLs and secrets are never returned.
+        script = PRELUDE + r"""
+forkop show_sing_box_config raw 2>/dev/null |
+    jsonfilter -e '@.providers[@.type="remote"].tag' 2>/dev/null
+"""
+        code, out = self.tr.run(script, timeout=15)
+        if code != 0:
+            return []
+        return [line for line in out.splitlines() if "/" in line and 0 < len(line) <= 1024
+                and all(c.isprintable() for c in line)]
+
     def update_subscriptions(self) -> dict:
-        """Discover remote providers from the running Clash API and refresh each."""
+        """Refresh remote providers, including configured tags absent from the runtime list."""
         if self.need_backend().name != "forkop":
             raise StageError("Manual subscription refresh is currently supported for Forkop only")
         response = self.clash_request("GET", "/providers/proxies")
         providers = response.get("providers") if isinstance(response, dict) else None
         if not isinstance(providers, dict):
             raise StageError("Invalid Clash provider list")
+        # Forkop's newer core reports remote subscriptions as "Remote";
+        # older Clash-compatible versions report them as "HTTP".
         names = [name for name, info in providers.items()
-                 if isinstance(info, dict) and str(info.get("vehicleType", "")).lower() == "http"]
+                 if isinstance(info, dict) and str(info.get("vehicleType", "")).lower() in {"http", "remote"}]
+        # As in the Forkop dashboard, use generated provider tags, not only
+        # cached metadata. Do not send an update to a known local provider.
+        names.extend(name for name in self._configured_remote_subscription_tags()
+                     if name not in providers and name not in names)
         if not names:
-            raise StageError("No remote Forkop subscriptions were found")
+            raise StageError(t("sub.no_remote"))
         updated, failed = 0, 0
         lines = []
         for name in names:

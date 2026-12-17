@@ -13,6 +13,7 @@ M = {
  "pause.pending": {"en": 'Apply or discard unsaved Forkop changes in LuCI first.', "ru": 'Сначала примените или отмените несохранённые изменения Forkop в LuCI.'},
  "pause.disabled": {"en": 'This section is already disabled.', "ru": 'Эта секция уже выключена.'},
  "pause.clock": {"en": 'Synchronize the router clock before setting a timer.', "ru": 'Перед установкой таймера синхронизируйте часы роутера.'},
+ "sub.no_remote": {"en": "Forkop did not expose any remote subscriptions in its running configuration.", "ru": "В запущенной конфигурации Forkop нет доступных для обновления удалённых подписок."},
  "pause.dependent": {"en": 'A Forkop setting uses this section for DNS or downloads. Change that setting before pausing.', "ru": 'Forkop использует эту секцию для DNS или загрузок. Перед паузой измените эту настройку.'},
  # stages
  "st.connect": {"en": "Connecting to the router", "ru": "Подключение к роутеру"},
