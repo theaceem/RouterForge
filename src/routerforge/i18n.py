@@ -4,6 +4,16 @@ from __future__ import annotations
 _lang = "en"
 
 M = {
+ "pause.forkop_only": {"en": 'Section pauses are available for Forkop only.', "ru": 'Пауза секций доступна только для Forkop.'},
+ "pause.failed": {"en": 'Router could not change the section pause.', "ru": 'Не удалось изменить паузу секции на роутере.'},
+ "pause.rollback_failed": {"en": 'Forkop did not recover. Check its status and restore the snapshot if needed.', "ru": 'Forkop не восстановился. Проверьте его состояние и при необходимости восстановите снимок.'},
+ "pause.apply_failed": {"en": 'Forkop rejected the change. The previous section state was restored.', "ru": 'Forkop не принял изменение. Прежнее состояние секции восстановлено.'},
+ "pause.no_section": {"en": 'This section no longer exists.', "ru": 'Этой секции больше нет.'},
+ "pause.busy": {"en": 'Another section change is running. Try again shortly.', "ru": 'Другая секция сейчас меняется. Попробуйте чуть позже.'},
+ "pause.pending": {"en": 'Apply or discard unsaved Forkop changes in LuCI first.', "ru": 'Сначала примените или отмените несохранённые изменения Forkop в LuCI.'},
+ "pause.disabled": {"en": 'This section is already disabled.', "ru": 'Эта секция уже выключена.'},
+ "pause.clock": {"en": 'Synchronize the router clock before setting a timer.', "ru": 'Перед установкой таймера синхронизируйте часы роутера.'},
+ "pause.dependent": {"en": 'A Forkop setting uses this section for DNS or downloads. Change that setting before pausing.', "ru": 'Forkop использует эту секцию для DNS или загрузок. Перед паузой измените эту настройку.'},
  # stages
  "st.connect": {"en": "Connecting to the router", "ru": "Подключение к роутеру"},
  "st.detect": {"en": "Detecting the model", "ru": "Определение модели"},

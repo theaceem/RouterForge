@@ -260,6 +260,11 @@ class DashboardPage(Page):
         self.exclusions_btn.clicked.connect(
             lambda: self.open_maintenance_action(self.win.maintenance.op_exclusions))
         servers_layout.addWidget(self.exclusions_btn, 0, Qt.AlignLeft)
+        self.sections_btn = QPushButton()
+        self.txt(self.sections_btn, "ui.section_pause")
+        self.sections_btn.clicked.connect(
+            lambda: self.open_maintenance_action(self.win.maintenance.op_section_pause))
+        servers_layout.addWidget(self.sections_btn, 0, Qt.AlignLeft)
         servers_layout.addStretch(1)
         columns.addWidget(servers, 5)
 
@@ -1150,6 +1155,54 @@ def dialog_layout(dlg: QDialog, title: str, sub: str = "") -> QVBoxLayout:
     return lay
 
 
+class SectionPauseDialog(QDialog):
+    def __init__(self, parent, sections):
+        super().__init__(parent)
+        self.setWindowTitle(t("ui.section_pause"))
+        self.setMinimumWidth(440)
+        lay = dialog_layout(self, t("ui.section_pause"), t("ui.section_pause_hint"))
+        self.section = QComboBox()
+        for item in sections:
+            name = f"{item.label} ({item.name})" if item.label != item.name else item.name
+            self.section.addItem(name, item)
+        self.state = label("", "subtitle")
+        self.duration = QComboBox()
+        for key, seconds in (("hour", 3600), ("five_hours", 18000), ("indefinite", 0)):
+            self.duration.addItem(t("ui.pause_" + key), seconds)
+        lay.addWidget(self.section)
+        lay.addWidget(self.state)
+        lay.addWidget(self.duration)
+        buttons = button_box(self)
+        self.apply = buttons.button(QDialogButtonBox.Ok)
+        lay.addWidget(buttons)
+        self.section.currentIndexChanged.connect(self.render)
+        self.render()
+
+    def render(self):
+        item = self.section.currentData()
+        self.duration.setVisible(bool(item and item.enabled))
+        paused = item is not None and item.deadline is not None
+        self.apply.setEnabled(bool(item and (item.enabled or paused)))
+        self.apply.setText(t("ui.resume_action" if paused else "ui.pause_action"))
+        if item is None:
+            status = t("ui.pause_empty")
+        elif item.enabled:
+            status = t("ui.pause_active")
+        elif not paused:
+            status = t("ui.pause_disabled")
+        elif item.deadline == 0:
+            status = t("ui.pause_indefinite")
+        elif item.deadline <= time.time():
+            status = t("ui.pause_waiting")
+        else:
+            status = t("ui.pause_deadline", time=time.strftime("%d.%m %H:%M", time.localtime(item.deadline)))
+        self.state.setText(status)
+
+    def selection(self):
+        item = self.section.currentData()
+        return item.name, self.duration.currentData() if item.enabled else None
+
+
 class DomainsDialog(QDialog):
     def __init__(self, parent, settings: Settings, current: list, section: str = "", exists: bool = True, new_label: str = ""):
         super().__init__(parent)
@@ -1404,7 +1457,8 @@ class MaintenancePage(Page):
         self.ops = []
         for i, (tk, dk, fn) in enumerate((("ui.change_vpn", "ui.d_vpn", self.op_vpn), ("ui.exclusions", "ui.d_excl", self.op_exclusions),
                                           ("ui.wifi", "ui.d_wifi", self.op_wifi), ("ui.update", "ui.d_update", self.op_update),
-                                          ("ui.migrate", "ui.d_migrate", self.op_migrate))):
+                                          ("ui.migrate", "ui.d_migrate", self.op_migrate),
+                                          ("ui.section_pause", "ui.section_pause_desc", self.op_section_pause))):
             tile = Tile(self, tk, dk, fn)
             ops.addWidget(tile, i // 3, i % 3)
             self.ops.append(tile)
@@ -1517,6 +1571,25 @@ class MaintenancePage(Page):
                 self.run_op(t("ui.exclusions"), lambda m: m.set_exclusions(new), report_success=True, **scope)
 
         self.run_op(t("ui.exclusions"), lambda m: m.exclusion_state(), open_dialog, **scope)
+
+    def op_section_pause(self, *, origin=None, connection=None, expected_rid=None):
+        origin = origin or self
+        host, pws = self.conn() if connection is None else connection
+        title = t("ui.section_pause")
+
+        def open_dialog(state):
+            dlg = SectionPauseDialog(origin, state["sections"])
+            if dlg.exec():
+                name, seconds = dlg.selection()
+
+                def refresh(_):
+                    self.op_section_pause(origin=origin, connection=(state["host"], pws), expected_rid=state["rid"])
+
+                self.run_op(title, lambda m: m.change_section_pause(name, seconds), refresh,
+                            origin=origin, connection=(state["host"], pws), expected_rid=state["rid"])
+
+        self.run_op(title, lambda m: m.routing_sections(), open_dialog, origin=origin,
+                    connection=(host, pws), expected_rid=expected_rid)
 
     def op_wifi(self):
         dlg = WifiDialog(self)

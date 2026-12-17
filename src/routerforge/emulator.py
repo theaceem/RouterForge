@@ -105,7 +105,10 @@ elif cmd == "add":
     pkg, typ = args[1], args[2]; secs = load(pkg)
     name = "cfg%06x" % (abs(hash((pkg, len(secs), typ))) % 0xFFFFFF)
     secs.append(UciSection(typ, name)); save(pkg, secs); print(name)
-elif cmd == "commit": pass
+elif cmd in ("commit", "revert"): pass
+elif cmd == "changes":
+    fixture = os.path.join(os.environ["RF_ROOT"], "emu", "uci-changes-" + args[1])
+    if os.path.isfile(fixture): print(open(fixture, encoding="utf-8").read())
 elif cmd in ("show", "export"):
     pkgs = [args[1]] if len(args) > 1 else sorted(os.listdir(CFG))
     for pkg in pkgs:
@@ -269,8 +272,17 @@ def write_tree(root, st, fresh=False):
     """Create/refresh the directory tree that looks like an OpenWrt root."""
     root = Path(root)
     for d in ("etc/config", "etc/init.d", "etc/rc.d", "tmp/sysinfo", "proc/sys/kernel/random", "sys/class/net/br-lan",
-              "dev", "run", "var", "emu", "overlay"):
+              "dev", "run", "var", "usr/lib", "emu", "overlay"):
         (root / d).mkdir(parents=True, exist_ok=True)
+    (root / "etc/rc.common").write_text('''#!/bin/sh
+# Fake procd registration; tests drive the periodic worker explicitly.
+case "$2" in
+ enable) touch "$RF_ROOT/etc/rc.d/S98routerforge_section_pause";;
+ start) touch "$RF_ROOT/run/routerforge_section_pause";;
+ running) test -f "$RF_ROOT/run/routerforge_section_pause";;
+ *) exit 2;;
+esac
+''', encoding="utf-8")
     if fresh:
         shutil.rmtree(root / "etc/config"); (root / "etc/config").mkdir()
         shutil.rmtree(root / "etc/init.d"); (root / "etc/init.d").mkdir()

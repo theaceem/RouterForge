@@ -2,6 +2,20 @@
 from ..i18n import M
 
 UI = {
+ "ui.section_pause": ("Routing sections", "Секции маршрутизации"),
+ "ui.section_pause_desc": ("Pause a Forkop section without deleting its rules.", "Пауза секции Forkop без удаления правил."),
+ "ui.section_pause_hint": ("The router keeps the timer. Applying a change may briefly interrupt connections.", "Таймер работает на роутере. При применении соединения могут ненадолго прерваться."),
+ "ui.pause_action": ("Pause", "Приостановить"),
+ "ui.resume_action": ("Resume now", "Включить сейчас"),
+ "ui.pause_hour": ("1 hour", "На 1 час"),
+ "ui.pause_five_hours": ("5 hours", "На 5 часов"),
+ "ui.pause_indefinite": ("Until manually resumed", "До ручного включения"),
+ "ui.pause_active": ("Enabled", "Включена"),
+ "ui.pause_disabled": ("Disabled outside RouterForge", "Выключена вне RouterForge"),
+ "ui.pause_deadline": ("Paused until {time}", "На паузе до {time}"),
+ "ui.pause_waiting": ("Timer expired; waiting for router to resume", "Время вышло, ждём включения на роутере"),
+ "ui.pause_empty": ("No named routing sections found.", "Именованных секций нет."),
+
  "ui.home": ("Home", "Главная"),
  "ui.home_sub": ("Router overview and common actions.", "Обзор роутера и основные действия."),
  "ui.home_servers": ("Servers", "Серверы"),

@@ -8,7 +8,7 @@ import json
 import shlex
 from urllib.parse import quote
 
-from . import exclusions, links
+from . import exclusions, links, section_pause
 from .backends import Backend, VpnSpec, detect_installed, get_backend
 from .backends.base import make_hwid
 from .devices import PRELUDE, read_info
@@ -96,6 +96,18 @@ class Session:
             raise StageError(t("apply.fail"), t("hint.apply"))
 
     # ---- operations -----------------------------------------------
+    def routing_sections(self):
+        if self.need_backend().name != "forkop":
+            raise StageError(t("pause.forkop_only"))
+        return {"sections": section_pause.list_sections(self.tr), "host": self.host, "rid": self.rid}
+
+    def change_section_pause(self, name, seconds):
+        if self.need_backend().name != "forkop":
+            raise StageError(t("pause.forkop_only"))
+        self.snapshot("section-pause" if seconds is not None else "section-resume")
+        # The same on-router transaction is used by manual and scheduled restoration.
+        section_pause.change_section(self.tr, name, seconds)
+
     def clash_request(self, method, path, body=None):
         if self.need_backend().name != "forkop":
             raise StageError("Forkop Clash API is required")

@@ -134,3 +134,28 @@ class GuiHomeMaintenance(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuiSectionPause(unittest.TestCase):
+    def test_select_section_and_duration_or_resume(self):
+        from routerforge.gui.app import SectionPauseDialog
+        from routerforge.section_pause import Section
+
+        app = QApplication.instance() or QApplication([])
+        set_language("en")
+        dlg = SectionPauseDialog(None, [
+            Section("hockey", "Hockey", "connection", True, None),
+            Section("other", "Other", "connection", False, 0),
+            Section("bypass", "Bypass", "exclusion", False, None),
+        ])
+        self.assertEqual(dlg.selection(), ("hockey", 3600))
+        dlg.duration.setCurrentIndex(1)
+        self.assertEqual(dlg.selection(), ("hockey", 18000))
+        dlg.duration.setCurrentIndex(2)
+        self.assertEqual(dlg.selection(), ("hockey", 0))
+        dlg.section.setCurrentIndex(1)
+        self.assertEqual(dlg.selection(), ("other", None))
+        self.assertEqual(dlg.apply.text(), "Resume now")
+        dlg.section.setCurrentIndex(2)
+        self.assertFalse(dlg.apply.isEnabled())
+        dlg.close()

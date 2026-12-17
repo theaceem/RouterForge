@@ -120,3 +120,12 @@ building: [docs/BUILDING.md](docs/BUILDING.md)
 ## Disclaimer
 Selling VPN services or VPN-configured devices may be regulated where you live; checking that is your responsibility.
 Flashing firmware can brick a device. Provided as-is under the MIT license.
+
+### Pause a Forkop routing section
+
+Connect to your router and open **Home → Routing sections** (also available under
+**Maintenance**). Pause a section for one hour, five hours, or until manually
+resumed. **Resume now** ends a pause early. The router owns the timer, so the
+desktop app can be closed. If the router was off when the timer expired, the
+router retries after boot once its clock catches up. Restarting Forkop to apply
+a change can briefly interrupt connections.
