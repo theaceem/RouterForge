@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "routerforge"
-version = "2.0.2"
+version = "2.0.3b2"
 description = "Flash OpenWrt and set up a VPN (Forkop / Podkop) on a router in one go - with snapshots, rollback and maintenance mode."
 readme = "README.md"
 requires-python = ">=3.10"
