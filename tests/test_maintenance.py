@@ -41,7 +41,7 @@ class MaintenanceTests(unittest.TestCase):
     def test_manual_subscription_refresh_uses_forkop_clash_api(self):
         r, s, pw = setup_router()
         import json
-        providers = {"sub 1": {"vehicleType": "HTTP"}, "local": {"vehicleType": "File"}}
+        providers = {"Test Section/backup": {"vehicleType": "Remote"}, "local": {"vehicleType": "Local"}}
         (r.root / "emu/providers.json").write_text(json.dumps(providers))
         with self.open(r, s, pw) as m:
             result = m.update_subscriptions()
@@ -50,7 +50,7 @@ class MaintenanceTests(unittest.TestCase):
             with self.assertRaises(StageError):
                 m.update_subscriptions()
         log = (r.root / "emu/provider_refreshes.jsonl").read_text().splitlines()
-        self.assertEqual([json.loads(line) for line in log], ["sub 1"])
+        self.assertEqual([json.loads(line) for line in log], ["Test Section/backup"])
 
     def test_change_server(self):
         r, s, pw = setup_router()

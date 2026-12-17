@@ -115,6 +115,45 @@ class GuiHomeMaintenance(unittest.TestCase):
                 win.close()
                 app.processEvents()
 
+    def test_home_refresh_accepts_forkop_remote_provider(self):
+        import json
+        from unittest import mock
+        from test_maintenance import setup_router
+
+        app = QApplication.instance() or QApplication([])
+        router, settings, password = setup_router()
+        provider = "Test Section/backup"
+        (router.root / "emu/providers.json").write_text(json.dumps({
+            provider: {"vehicleType": "Remote"},
+            "local": {"vehicleType": "Local"},
+        }))
+        runtime = Runtime()
+        runtime.router = router
+        win = MainWindow(settings, runtime, "dark")
+        try:
+            home = win.dashboard
+            home.host.setText(router.lan_ip())
+            home.pw.setText(password)
+            with mock.patch("routerforge.gui.app.message") as message:
+                home.refresh_btn.click()
+                deadline = time.monotonic() + 15
+                while not home.update_btn.isEnabled() and time.monotonic() < deadline:
+                    app.processEvents()
+                    time.sleep(0.01)
+                self.assertTrue(home.update_btn.isEnabled())
+                home.update_btn.click()
+                deadline = time.monotonic() + 15
+                while not home.update_btn.isEnabled() and time.monotonic() < deadline:
+                    app.processEvents()
+                    time.sleep(0.01)
+                self.assertTrue(home.update_btn.isEnabled())
+                self.assertEqual(message.call_count, 1)
+                log = (router.root / "emu/provider_refreshes.jsonl").read_text().splitlines()
+                self.assertEqual([json.loads(line) for line in log], [provider])
+        finally:
+            win.close()
+            app.processEvents()
+
     def test_vpn_dialog_cannot_submit_blank_source(self):
         from PySide6.QtWidgets import QDialogButtonBox
         from routerforge.gui.app import VpnDialog
