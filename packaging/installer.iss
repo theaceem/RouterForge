@@ -1,6 +1,6 @@
 #define AppName "RouterForge"
 #ifndef AppVersion
-  #define AppVersion "2.0.2"
+  #define AppVersion "2.0.3b2"
 #endif
 
 [Setup]
